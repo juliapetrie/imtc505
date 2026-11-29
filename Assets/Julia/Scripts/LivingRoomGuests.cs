@@ -123,6 +123,13 @@ internal sealed class LivingRoomGuests
     private float danceEnergy;
     private float entryDelay = 0.65f;
     private bool greeted;
+    private readonly GameObject playerBlocker;
+    // The route from the front door to the DJ booth; guests stand and wander away from it.
+    private readonly List<Vector3> playerRoute = new();
+    private const float RouteClearance = 0.85f;
+    // Natural indoor walking pace, and the speed the walk clip was authored for.
+    private const float WalkSpeed = 0.95f;
+    private const float WalkClipSpeed = 1.15f;
 
     public LivingRoomGuests(Transform room, Transform booth, GameObject[] models,
         RuntimeAnimatorController idleController, GameObject crowdModel, LivingRoomMixamo cast, bool authoring = false)
@@ -141,6 +148,8 @@ internal sealed class LivingRoomGuests
             navigation = BuildRoomNavMesh(room.lossyScale.x);
         if (navigation != null)
             navigationInstance = NavMesh.AddNavMeshData(navigation, room.position, room.rotation);
+        if (navigationInstance.valid && !authoring)
+            BuildPlayerRoute();
         if (models != null && models.Length > 0)
         {
             Animator referenceAnimator = models[0] != null ? models[0].GetComponentInChildren<Animator>() : null;
@@ -178,6 +187,7 @@ internal sealed class LivingRoomGuests
                 if (authoring)
                     continue;
 
+                KeepOffRoute(guest);
                 var partyGuest = new Guest(guest, i, i == 1 || i == 2 || i == 3 || i == 4
                     || i == 5 || i == 6 || i == 7, i == 0 || i == 2);
                 guests.Add(partyGuest);
@@ -189,11 +199,94 @@ internal sealed class LivingRoomGuests
                 if (navigationInstance.valid && partyGuest.animator != null &&
                     (i == 1 || i == 3 || i == 6 || i == 7))
                     AddWalker(partyGuest, i);
+                if (!walkers.ContainsKey(guest))
+                    AddObstacle(guest.gameObject, 0.22f);
             }
+        }
+        if (navigationInstance.valid && !authoring)
+        {
+            // Walkers steer around the player instead of walking into them.
+            playerBlocker = new GameObject("Player Navigation Blocker");
+            AddObstacle(playerBlocker, 0.30f);
         }
 
         if (crowdModel != null && cast.Models == null && ownsGroup && !authoring)
             AddCrowd(crowdModel);
+    }
+
+    // The player's eye height is fixed at 1.65 m, which suits a body about 1.76 m tall.
+    private const float PlayerBodyHeight = 1.76f;
+    // Head-to-hips plus hips-to-ankle bone length is about 87% of standing height for these rigs.
+    private const float BoneChainShare = 0.87f;
+
+    /// <summary>
+    /// Scales every humanoid NPC in the room (standing guests, couch guests and the host) so a typical one
+    /// matches the player's height, keeping the small differences between characters.
+    /// </summary>
+    internal static void MatchPlayerHeight(Transform room)
+    {
+        var npcs = new List<(Transform model, Transform pivot, float size)>();
+        Collect(room.Find("Living Room Guests"), false, npcs);
+        Collect(room.Find("Couch Guests"), true, npcs);
+        Transform host = room.Find("DJ Host");
+        if (host != null)
+            Measure(host, false, npcs);
+        if (npcs.Count == 0)
+            return;
+
+        var sizes = new List<float>();
+        foreach (var npc in npcs)
+            sizes.Add(npc.size);
+        sizes.Sort();
+        float factor = PlayerBodyHeight * BoneChainShare / sizes[sizes.Count / 2];
+        if (Mathf.Abs(factor - 1f) < 0.02f)
+            return;
+        foreach (var npc in npcs)
+        {
+            // Grow around the feet (or hips when seated) so nobody sinks into the floor or couch.
+            Vector3 fixedPoint = npc.pivot.position;
+            npc.model.localScale *= factor;
+            npc.model.position += fixedPoint - npc.pivot.position;
+        }
+    }
+
+    private static void Collect(Transform group, bool seated, List<(Transform, Transform, float)> npcs)
+    {
+        if (group == null)
+            return;
+        foreach (Transform anchor in group)
+            Measure(anchor, seated, npcs);
+    }
+
+    private static void Measure(Transform anchor, bool seated, List<(Transform, Transform, float)> npcs)
+    {
+        if (anchor.childCount == 0)
+            return;
+        Transform model = anchor.GetChild(0);
+        Animator animator = model.GetComponentInChildren<Animator>();
+        if (animator == null || !animator.isHuman)
+            return;
+        Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+        Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
+        Transform left = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        Transform right = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (hips == null || head == null || left == null || right == null)
+            return;
+        // Bone lengths stay the same whether a rig stands, sits or dances.
+        float size = Chain(head, hips) + (Chain(left, hips) + Chain(right, hips)) * 0.5f;
+        if (size > 0.1f)
+            npcs.Add((model, seated ? hips : left.position.y < right.position.y ? left : right, size));
+    }
+
+    private static float Chain(Transform bone, Transform ancestor)
+    {
+        float length = 0f;
+        while (bone != null && bone != ancestor && bone.parent != null)
+        {
+            length += Vector3.Distance(bone.position, bone.parent.position);
+            bone = bone.parent;
+        }
+        return bone == ancestor ? length : 0f;
     }
 
     internal static GameObject InstantiateGuestModel(GameObject source, Transform parent, bool authoring)
@@ -260,6 +353,78 @@ internal sealed class LivingRoomGuests
         });
     }
 
+    private void BuildPlayerRoute()
+    {
+        Vector3? booth = LivingRoomDJChallenge.StandSpot;
+        if (!booth.HasValue)
+            return;
+        Vector3 door = room.TransformPoint(new Vector3(-1.4255f, -0.475f, -1.0f));
+        var path = new NavMeshPath();
+        if (NavMesh.SamplePosition(door, out NavMeshHit from, 0.8f, NavMesh.AllAreas)
+            && NavMesh.SamplePosition(booth.Value, out NavMeshHit to, 0.8f, NavMesh.AllAreas)
+            && NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path) && path.corners.Length >= 2)
+            playerRoute.AddRange(path.corners);
+        else
+            playerRoute.AddRange(new[] { door, booth.Value });
+    }
+
+    private float DistanceToRoute(Vector3 point)
+    {
+        float best = float.MaxValue;
+        for (int i = 1; i < playerRoute.Count; i++)
+        {
+            Vector3 a = playerRoute[i - 1], b = playerRoute[i];
+            a.y = b.y = point.y;
+            Vector3 ab = b - a;
+            float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(point - a, ab) / ab.sqrMagnitude) : 0f;
+            best = Mathf.Min(best, Vector3.Distance(point, a + ab * t));
+        }
+        return best;
+    }
+
+    private void KeepOffRoute(Transform guest)
+    {
+        // Step a guest who is standing in the player's way to the nearest open spot beside the route.
+        if (playerRoute.Count < 2 || DistanceToRoute(guest.position) >= RouteClearance)
+            return;
+        foreach (float radius in new[] { 0.5f, 0.8f, 1.1f, 1.4f, 1.8f })
+        {
+            for (int step = 0; step < 16; step++)
+            {
+                float angle = step * Mathf.PI * 2f / 16f;
+                Vector3 candidate = guest.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 0.15f, NavMesh.AllAreas)
+                    || DistanceToRoute(hit.position) < RouteClearance)
+                    continue;
+                bool crowded = false;
+                foreach (Transform other in group)
+                {
+                    if (other != guest && Vector3.Distance(other.position, hit.position) < 0.55f)
+                    {
+                        crowded = true;
+                        break;
+                    }
+                }
+                if (crowded)
+                    continue;
+                Vector3 moved = hit.position;
+                moved.y = guest.position.y;
+                guest.position = moved;
+                return;
+            }
+        }
+    }
+
+    private static void AddObstacle(GameObject target, float radius)
+    {
+        var obstacle = target.AddComponent<NavMeshObstacle>();
+        obstacle.shape = NavMeshObstacleShape.Capsule;
+        obstacle.radius = radius / Mathf.Max(target.transform.lossyScale.x, 1e-4f);
+        obstacle.height = 1.7f / Mathf.Max(target.transform.lossyScale.y, 1e-4f);
+        obstacle.center = Vector3.up * obstacle.height * 0.5f;
+        obstacle.carving = false;
+    }
+
     private void AddWalker(Guest guest, int index)
     {
         if (!NavMesh.SamplePosition(guest.body.position, out NavMeshHit home, 0.27f, NavMesh.AllAreas))
@@ -274,9 +439,24 @@ internal sealed class LivingRoomGuests
         };
         var stops = new List<Vector3> { home.position };
         var path = new NavMeshPath();
-        foreach (Vector3 localStop in localStops)
+        // Shared hangout spots give every walker somewhere new to go: the booth, the middle of the room,
+        // and a few seeded random spots on the open floor.
+        Vector3 deck = room.InverseTransformPoint(booth.position);
+        var hangouts = new List<Vector3>(localStops)
+        {
+            new Vector3(deck.x - 0.75f, -0.475f, deck.z - 0.45f),
+            new Vector3(deck.x - 0.75f, -0.475f, deck.z + 0.45f),
+            new Vector3(-1.40f, -0.475f, 0.58f),
+            new Vector3(-1.10f, -0.475f, 1.75f),
+        };
+        var random = new System.Random(31 + index * 17);
+        for (int extra = 0; extra < 4; extra++)
+            hangouts.Add(new Vector3(-3.2f + (float)random.NextDouble() * 3.7f, -0.475f,
+                -1.0f + (float)random.NextDouble() * 3.3f));
+        foreach (Vector3 localStop in hangouts)
         {
             if (NavMesh.SamplePosition(room.TransformPoint(localStop), out NavMeshHit stop, 0.23f, NavMesh.AllAreas)
+                && DistanceToRoute(stop.position) >= RouteClearance * 0.75f
                 && NavMesh.CalculatePath(home.position, stop.position, NavMesh.AllAreas, path)
                 && path.status == NavMeshPathStatus.PathComplete)
                 stops.Add(stop.position);
@@ -289,9 +469,10 @@ internal sealed class LivingRoomGuests
         var agent = guest.body.gameObject.AddComponent<NavMeshAgent>();
         agent.radius = 0.12f * room.lossyScale.x;
         agent.height = 1.30f * room.lossyScale.y;
-        agent.speed = 0.52f;
-        agent.acceleration = 2.5f;
-        agent.stoppingDistance = 0.075f;
+        agent.speed = WalkSpeed;
+        agent.acceleration = 3.5f;
+        agent.stoppingDistance = 0.12f;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
         agent.avoidancePriority = 35 + index * 4;
         agent.updatePosition = false;
         agent.updateRotation = false;
@@ -324,6 +505,7 @@ internal sealed class LivingRoomGuests
     {
         public NavMeshAgent Agent { get; }
         public bool IsWalking { get; private set; }
+        public float Pace => Agent.velocity.magnitude;
         public Quaternion Facing { get; private set; }
 
         private readonly Animator animator;
@@ -354,11 +536,10 @@ internal sealed class LivingRoomGuests
                 if (pause > 0f)
                     return;
 
-                stop = (stop + 1) % stops.Count;
-                Vector3 separation = stops[stop] - (player ?? stops[stop]);
-                separation.y = 0f;
-                IsWalking = (!player.HasValue || separation.sqrMagnitude >= PlayerBuffer * PlayerBuffer)
-                    && Agent.SetDestination(stops[stop]);
+                int next = PickStop(player);
+                if (next >= 0)
+                    stop = next;
+                IsWalking = next >= 0 && Agent.SetDestination(stops[stop]);
                 walkingTime = 0f;
                 Facing = Agent.transform.rotation;
                 if (!IsWalking)
@@ -373,7 +554,8 @@ internal sealed class LivingRoomGuests
                 IsWalking = false;
                 if (animator.runtimeAnimatorController != null)
                     animator.SetFloat("Speed", 0f);
-                pause = 1.25f;
+                // Blocked by the player: pause briefly, then head somewhere away from them.
+                pause = 0.6f;
                 return;
             }
 
@@ -391,7 +573,34 @@ internal sealed class LivingRoomGuests
             Agent.ResetPath();
             IsWalking = false;
             if (animator.runtimeAnimatorController != null) animator.SetFloat("Speed", 0f);
-            pause = 3.5f + (index % 3) * 0.85f + stop * 0.4f;
+            pause = 3.5f + (index % 3) * 0.85f + Random.value * 3f;
+        }
+
+        private int PickStop(Vector3? player)
+        {
+            // Pick a different spot the player is not standing on, favouring spots far from the player.
+            int best = -1;
+            float bestScore = float.MinValue;
+            for (int i = 0; i < stops.Count; i++)
+            {
+                if (i == stop && stops.Count > 1)
+                    continue;
+                float score = Random.value;
+                if (player.HasValue)
+                {
+                    Vector3 away = stops[i] - player.Value;
+                    away.y = 0f;
+                    if (away.sqrMagnitude < PlayerBuffer * PlayerBuffer)
+                        continue;
+                    score += Mathf.Min(away.magnitude, 3f) * 0.35f;
+                }
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
         }
     }
 
@@ -513,6 +722,14 @@ internal sealed class LivingRoomGuests
             }
         }
 
+        if (playerBlocker != null)
+        {
+            Vector3 feet = playerPosition;
+            feet.y = room.TransformPoint(new Vector3(0f, -0.475f, 0f)).y;
+            playerBlocker.transform.position = feet;
+            if (playerBlocker.activeSelf != inside)
+                playerBlocker.SetActive(inside);
+        }
         greetingTime += elapsed;
         partyTime += elapsed;
         danceEnergy = Mathf.Lerp(danceEnergy, pulse, 1f - Mathf.Exp(-elapsed * 2f));
@@ -539,6 +756,8 @@ internal sealed class LivingRoomGuests
                     if (performances.TryGetValue(guest.body, out PartyMotion walkMotion))
                     {
                         walkMotion.Set(cast.Walk);
+                        // Match the stride to the guest's real speed so feet do not slide.
+                        walkMotion.SetSpeed(Mathf.Clamp(walker.Pace / WalkClipSpeed, 0.45f, 1.25f));
                         walkMotion.Update(elapsed);
                     }
                     continue;
@@ -723,6 +942,8 @@ internal sealed class LivingRoomGuests
         foreach (PartyMotion motion in performances.Values)
             motion.Dispose();
         navigationInstance.Remove();
+        if (playerBlocker != null)
+            Object.Destroy(playerBlocker);
         Object.Destroy(navigation);
         if (ownsGroup && group != null)
             Object.Destroy(group.gameObject);

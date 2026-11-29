@@ -115,6 +115,13 @@ internal sealed class PartyMotion
         current = clip;
     }
 
+    /// <summary>Changes the playback rate of the clip that is currently playing.</summary>
+    public void SetSpeed(float speed)
+    {
+        if (slots[active].IsValid())
+            slots[active].SetSpeed(speed);
+    }
+
     public void Update(float elapsed)
     {
         blend = Mathf.MoveTowards(blend, 1f, elapsed * 4f);
@@ -122,8 +129,13 @@ internal sealed class PartyMotion
         mixer.SetInputWeight(1 - active, 1f - blend);
         foreach (AnimationClipPlayable slot in slots)
         {
-            if (slot.IsValid() && slot.GetTime() >= slot.GetAnimationClip().length)
-                slot.SetTime(slot.GetTime() % slot.GetAnimationClip().length);
+            if (!slot.IsValid())
+                continue;
+            double length = slot.GetAnimationClip().length;
+            double time = slot.GetTime();
+            // Wrap both ways so clips can also play backwards (e.g. walking backwards).
+            if (time >= length || time < 0)
+                slot.SetTime(((time % length) + length) % length);
         }
         graph.Evaluate(elapsed);
     }

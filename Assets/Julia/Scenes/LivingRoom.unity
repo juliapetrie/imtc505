@@ -14592,6 +14592,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 725373901746018212, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1109565968795862885, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
       propertyPath: m_LocalRotation.w
       value: 1
@@ -14620,9 +14624,17 @@ PrefabInstance:
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3165590540949681085, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6925974352490133654, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8064751773409596799, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -26.729585
+      value: -26.729586
       objectReference: {fileID: 0}
     - target: {fileID: 8064751773409596799, guid: d3769b965f634c12a19104fd97a8152b, type: 3}
       propertyPath: m_LocalPosition.y
@@ -14875,6 +14887,9 @@ MonoBehaviour:
   guestIdleController: {fileID: 9100000, guid: 3361b280db8979f4b9019fafa32f3184, type: 2}
   crowdModel: {fileID: 919132149155446097, guid: e985fe39d625e564a8f52a65dbf5b4f3, type: 3}
   guestSittingClip: {fileID: -6153676157489181926, guid: 8c7bc2a25b428f448b8a04433a92c95d, type: 3}
+  leftHandModel: {fileID: 919132149155446097, guid: bf7151579c38e2a44be94ba8773876c1, type: 3}
+  rightHandModel: {fileID: 919132149155446097, guid: 56186ccf27ad7864681108ed88349071, type: 3}
+  comfortVignette: {fileID: 8429981633443581377, guid: 6c8af5c8012f01440af6cb2bc3eb987c, type: 3}
   pictureWobbleDegrees: 0.85
 --- !u!1001 &1083878900
 PrefabInstance:

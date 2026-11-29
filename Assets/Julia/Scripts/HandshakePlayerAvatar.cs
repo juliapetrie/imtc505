@@ -19,13 +19,33 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     internal Transform LeftController => leftController;
     internal Transform RightController => rightController;
+    /// <summary>Set when another script draws the player's hands; the avatar then hides its own.</summary>
+    internal bool ExternalHands { get; set; }
+    /// <summary>Set when another script draws the whole player body; this avatar's body is then hidden.</summary>
+    internal bool ExternalBody { get; set; }
+    readonly Transform[][] externalHandFrames = new Transform[2][];
+    Material externalSkin;
+    bool externalSkinApplied;
+
+    /// <summary>Draws the avatar's skin with another material so the arms match external hands.</summary>
+    internal void UseSkinMaterial(Material skin)
+    {
+        externalSkin = skin;
+        externalSkinApplied = false;
+    }
+
+    /// <summary>Joins this avatar's forearm onto another hand model's wrist (side 0 = left, 1 = right).</summary>
+    internal void SetExternalHand(int side, Transform wrist, Transform middleKnuckle, Transform thumbBase)
+    {
+        externalHandFrames[side] = wrist && middleKnuckle && thumbBase
+            ? new[] { wrist, middleKnuckle, thumbBase } : null;
+    }
     // Camera Y Offset is an absolute height in device mode and an adjustment
     // relative to this reference height when the headset supplies floor height.
     const float FloorTrackingReferenceHeight = 1.65f;
 
     GameObject body;
     GameObject fallbackLeft;
-    Renderer[] rightHandRenderers;
     readonly List<Mesh> avatarMeshes = new List<Mesh>();
     XROrigin xrOrigin;
     Arm leftArm;
@@ -88,8 +108,12 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             return;
         }
 
-        CreateLeftHand();
-        if (!bodyModel) return;
+        rightHandModel.gameObject.SetActive(false);
+        if (!bodyModel)
+        {
+            ShowFallbackHands();
+            return;
+        }
 
         body = Instantiate(bodyModel, transform);
         body.name = "Player Avatar";
@@ -104,6 +128,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         {
             Debug.LogWarning("The player body is missing a head or arm bone.", this);
             body.SetActive(false);
+            ShowFallbackHands();
             return;
         }
 
@@ -115,12 +140,12 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         if (bodyForward.sqrMagnitude < 0.1f) bodyForward = Vector3.forward;
         showAvatar = HideHead(out soleOffset);
         body.SetActive(showAvatar);
-        if (!showAvatar) return;
+        if (!showAvatar)
+        {
+            ShowFallbackHands();
+            return;
+        }
 
-        rightHandRenderers = rightHandModel.GetComponentsInChildren<Renderer>(true);
-        foreach (var renderer in rightHandRenderers)
-            renderer.forceRenderingOff = true;
-        fallbackLeft.SetActive(false);
         AlignPokeTip(leftController, leftArm);
         AlignPokeTip(rightController, rightArm);
     }
@@ -155,8 +180,9 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             line.forceRenderingOff = true;
     }
 
-    void CreateLeftHand()
+    void ShowFallbackHands()
     {
+        rightHandModel.gameObject.SetActive(true);
         // Reflect the existing hand in controller space, including its alignment offset.
         var mirror = new GameObject("PlayerHand.L");
         fallbackLeft = mirror;
@@ -284,6 +310,23 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void LateUpdate()
     {
+        if (externalSkin && !externalSkinApplied && body)
+        {
+            externalSkinApplied = true;
+            foreach (var renderer in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                    if (materials[i] && materials[i].name.StartsWith("Skin"))
+                        materials[i] = externalSkin;
+                renderer.sharedMaterials = materials;
+            }
+        }
+        if (ExternalHands)
+        {
+            if (rightHandModel && rightHandModel.gameObject.activeSelf) rightHandModel.gameObject.SetActive(false);
+            if (fallbackLeft && fallbackLeft.activeSelf) fallbackLeft.SetActive(false);
+        }
         if (xrOrigin && xrOrigin.CameraFloorOffsetObject)
         {
             var trackingSpace = xrOrigin.CameraFloorOffsetObject.transform;
@@ -298,6 +341,11 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             }
         }
         if (!showAvatar) return;
+        if (ExternalBody)
+        {
+            if (body && body.activeSelf) body.SetActive(false);
+            return;
+        }
 
         Vector3 headsetForward = Vector3.ProjectOnPlane(headset.forward, Vector3.up);
         if (headsetForward.sqrMagnitude > 0.04f)
@@ -315,6 +363,13 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         body.transform.SetPositionAndRotation(bodyPosition, rotation);
         leftArm.UpdatePose(leftController, body.transform, XRNode.LeftHand, -1f);
         rightArm.UpdatePose(rightController, body.transform, XRNode.RightHand, 1f, cuppedHold: HandshakePalm != null);
+        if (ExternalHands)
+        {
+            // The articulated hands replace the avatar's own: line each forearm up with its hand's wrist
+            // so the arm flows into the hand, and fold the avatar's fingers away inside the new palm.
+            leftArm.AttachTo(externalHandFrames[0]);
+            rightArm.AttachTo(externalHandFrames[1]);
+        }
         if (HandshakePalm)
         {
             rightArm.GetPalmContact(out Vector3 center, out Vector3 inward, out _);
@@ -326,10 +381,6 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void OnDestroy()
     {
-        if (rightHandRenderers != null)
-            foreach (var renderer in rightHandRenderers)
-                if (renderer) renderer.forceRenderingOff = false;
-
         if (body) Destroy(body);
         if (fallbackLeft) Destroy(fallbackLeft);
         foreach (var mesh in avatarMeshes)
@@ -358,6 +409,31 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         readonly Vector3 thumbSpreadAxis;
         readonly Transform fingertip;
         public Transform Tip => fingertip ? fingertip : fingers;
+        public void AttachTo(Transform[] frame)
+        {
+            if (!wrist) return;
+            if (frame == null)
+            {
+                wrist.localScale = Vector3.one * 0.0001f;
+                return;
+            }
+            // Keep the avatar's palm slightly smaller than the new hand so it stays hidden inside it.
+            wrist.localScale = Vector3.one * 0.8f;
+            if (knuckles) knuckles.localScale = Vector3.one * 0.0001f;
+            if (thumb) thumb.localScale = Vector3.one * 0.0001f;
+
+            Vector3 avatarForward = knuckles.position - wrist.position;
+            Vector3 handForward = frame[1].position - frame[0].position;
+            if (avatarForward.sqrMagnitude < 1e-8f || handForward.sqrMagnitude < 1e-8f) return;
+            wrist.rotation = Quaternion.FromToRotation(avatarForward, handForward) * wrist.rotation;
+            Vector3 axis = handForward.normalized;
+            Vector3 avatarThumb = Vector3.ProjectOnPlane(thumb.position - wrist.position, axis);
+            Vector3 handThumb = Vector3.ProjectOnPlane(frame[2].position - frame[0].position, axis);
+            if (avatarThumb.sqrMagnitude > 1e-8f && handThumb.sqrMagnitude > 1e-8f)
+                wrist.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(avatarThumb, handThumb, axis), axis)
+                    * wrist.rotation;
+            wrist.position = frame[0].position;
+        }
         readonly Vector3 palmNormalLocal;
         Vector3 freePalmCenter;
         Vector3 freePalmNormal;
