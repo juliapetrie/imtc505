@@ -127,6 +127,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 396771011208693844, guid: 153064158d6caac4e96c733844a310c3, type: 3}
+      propertyPath: eyeHeight
+      value: 1.6
+      objectReference: {fileID: 0}
     - target: {fileID: 1984887139780702368, guid: 153064158d6caac4e96c733844a310c3, type: 3}
       propertyPath: m_LocalPosition.x
       value: -7.34022
