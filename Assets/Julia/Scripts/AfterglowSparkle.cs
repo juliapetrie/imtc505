@@ -92,6 +92,39 @@ public sealed class AfterglowSparkle : MonoBehaviour
             emitter.system.Emit(Mathf.CeilToInt(burst * emitter.share));
     }
 
+    // Keep the stars in hand space so they follow the clasp through the shake.
+    internal static AfterglowSparkle CreateForHandshake(Vector3 center, Material material)
+    {
+        var host = new GameObject("Handshake Afterglow");
+        host.SetActive(false);
+        host.transform.position = center;
+        var sparkle = host.AddComponent<AfterglowSparkle>();
+        sparkle.trigger = Trigger.ScriptOnly;
+        sparkle.materialOverride = material;
+        sparkle.linger = false;
+        sparkle.glowSeconds = 0f;
+        sparkle.fadeSeconds = 0.18f;
+        sparkle.starSize = 0.014f;
+        sparkle.starsPerSecond = 72f;
+        sparkle.burstOnTouch = 28;
+        host.SetActive(true);
+
+        var system = sparkle.emitters[0].system;
+        var shape = system.shape;
+        shape.radius = 0.12f;
+        shape.radiusThickness = 0.35f;
+        var main = system.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.85f);
+        return sparkle;
+    }
+
+    internal void SetHandshakeHeld(bool held)
+    {
+        if (held && activeHolds == 0) Hold();
+        else if (!held && activeHolds > 0) Release();
+    }
+
     private void Awake()
     {
         Build();
