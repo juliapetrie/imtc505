@@ -8715,6 +8715,10 @@ PrefabInstance:
       propertyPath: portal
       value: 
       objectReference: {fileID: 1414571176}
+    - target: {fileID: 5543619267570739084, guid: ceddc6f842e660d469ea8748f364be8b, type: 3}
+      propertyPath: startHidden
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7623194620904027406, guid: ceddc6f842e660d469ea8748f364be8b, type: 3}
       propertyPath: m_Name
       value: Portal Reveal

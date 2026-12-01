@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 7887318040663391178}
   - component: {fileID: 8548324200776587527}
   - component: {fileID: 3865872974215833070}
+  - component: {fileID: 4710750959432174524}
   m_Layer: 0
   m_Name: PortalBasketball
   m_TagString: Untagged
@@ -145,6 +146,26 @@ MonoBehaviour:
   followPortalYaw: 1
   invertFollow: 0
   rotationProperty: OthersideRotation
+--- !u!114 &4710750959432174524
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3643512030059571850}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ef47c39d1f1eba4c92cc74e9dc43ce7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PortalCubemapByProgress
+  cubemapPerStage:
+  - {fileID: 8900000, guid: 6df21a202f8ad8b4aa00a592bc70b973, type: 3}
+  - {fileID: 8900000, guid: a7552b353750146429ceff7010ad53f0, type: 3}
+  - {fileID: 8900000, guid: 20d209d449a99464ea2f4994bee1938a, type: 3}
+  - {fileID: 8900000, guid: dede88ca655841347b603e17910d81c7, type: 3}
+  showStageAfterThisMemory: 0
+  memoryId: 
+  debugStage: -1
 --- !u!1 &4360361230693059962
 GameObject:
   m_ObjectHideFlags: 0
@@ -337,7 +358,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4360361230693059962}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e4d966f10f5146e4ea8c81407f96d49b, type: 3}
   m_Name: 
