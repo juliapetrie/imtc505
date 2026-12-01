@@ -110,6 +110,12 @@ internal sealed class LivingRoomGuests
     private readonly Dictionary<Transform, PartyFooting> footing = new();
     private float partyTime;
     private readonly List<Guest> guests = new List<Guest>();
+    private readonly List<Vector3> occupied = new();
+    private readonly Dictionary<Transform, Vector3> yieldedSpots = new();
+    private readonly Dictionary<Transform, Vector3> stepTargets = new();
+    private readonly Transform seatedGuests;
+    private Vector3? previousPlayer;
+    internal Vector3? PlayerAhead { get; private set; }
     private readonly Dictionary<Transform, Wanderer> walkers = new();
     private readonly NavMeshData navigation;
     private NavMeshDataInstance navigationInstance;
@@ -118,6 +124,9 @@ internal sealed class LivingRoomGuests
     private readonly bool ownsGroup;
     private readonly Transform room;
     private readonly Transform booth;
+    private readonly List<GameObject> unplacedGuests = new();
+    private readonly Vector3 boothFront;
+    private readonly float boothHalfWidth;
     private float greetingTime = 10f;
     private float danceTime;
     private float danceEnergy;
@@ -127,6 +136,10 @@ internal sealed class LivingRoomGuests
     // The route from the front door to the DJ booth; guests stand and wander away from it.
     private readonly List<Vector3> playerRoute = new();
     private const float RouteClearance = 0.85f;
+    // Guests keep this far (metres, flat) from the middle of the DJ deck so the booth stays clear.
+    private const float BoothClearance = 1.6f;
+    // Body radius used for steering; wide enough that two guests never pass through each other.
+    private const float BodyRadius = 0.26f;
     // Natural indoor walking pace, and the speed the walk clip was authored for.
     private const float WalkSpeed = 0.95f;
     private const float WalkClipSpeed = 1.15f;
@@ -135,6 +148,7 @@ internal sealed class LivingRoomGuests
         RuntimeAnimatorController idleController, GameObject crowdModel, LivingRoomMixamo cast, bool authoring = false)
     {
         this.room = room;
+        seatedGuests = room.Find("Couch Guests");
         this.booth = booth;
         this.cast = cast;
         group = room.Find("Living Room Guests");
@@ -148,8 +162,13 @@ internal sealed class LivingRoomGuests
             navigation = BuildRoomNavMesh(room.lossyScale.x);
         if (navigation != null)
             navigationInstance = NavMesh.AddNavMeshData(navigation, room.position, room.rotation);
-        if (navigationInstance.valid && !authoring)
+        if (!authoring)
+        {
+            Bounds deck = booth.GetComponent<MeshFilter>().sharedMesh.bounds;
+            boothFront = booth.right * (deck.center.x <= 0f ? 1f : -1f);
+            boothHalfWidth = deck.extents.z * Mathf.Abs(booth.lossyScale.z) + 0.55f;
             BuildPlayerRoute();
+        }
         if (models != null && models.Length > 0)
         {
             Animator referenceAnimator = models[0] != null ? models[0].GetComponentInChildren<Animator>() : null;
@@ -187,7 +206,8 @@ internal sealed class LivingRoomGuests
                 if (authoring)
                     continue;
 
-                KeepOffRoute(guest);
+                if (!PlaceGuest(guest))
+                    continue;
                 var partyGuest = new Guest(guest, i, i == 1 || i == 2 || i == 3 || i == 4
                     || i == 5 || i == 6 || i == 7, i == 0 || i == 2);
                 guests.Add(partyGuest);
@@ -200,14 +220,14 @@ internal sealed class LivingRoomGuests
                     (i == 1 || i == 3 || i == 6 || i == 7))
                     AddWalker(partyGuest, i);
                 if (!walkers.ContainsKey(guest))
-                    AddObstacle(guest.gameObject, 0.22f);
+                    AddObstacle(guest.gameObject, BodyRadius);
             }
         }
         if (navigationInstance.valid && !authoring)
         {
             // Walkers steer around the player instead of walking into them.
             playerBlocker = new GameObject("Player Navigation Blocker");
-            AddObstacle(playerBlocker, 0.30f);
+            AddObstacle(playerBlocker, 0.45f);
         }
 
         if (crowdModel != null && cast.Models == null && ownsGroup && !authoring)
@@ -220,7 +240,7 @@ internal sealed class LivingRoomGuests
     private const float BoneChainShare = 0.87f;
 
     /// <summary>
-    /// Scales every humanoid NPC in the room (standing guests, couch guests and the host) so a typical one
+    /// Scales every humanoid NPC in the room (standing and seated guests) so a typical one
     /// matches the player's height, keeping the small differences between characters.
     /// </summary>
     internal static void MatchPlayerHeight(Transform room)
@@ -228,9 +248,6 @@ internal sealed class LivingRoomGuests
         var npcs = new List<(Transform model, Transform pivot, float size)>();
         Collect(room.Find("Living Room Guests"), false, npcs);
         Collect(room.Find("Couch Guests"), true, npcs);
-        Transform host = room.Find("DJ Host");
-        if (host != null)
-            Measure(host, false, npcs);
         if (npcs.Count == 0)
             return;
 
@@ -307,17 +324,20 @@ internal sealed class LivingRoomGuests
         settings.minRegionArea = 0.08f;
         settings.overrideVoxelSize = true;
         settings.voxelSize = 0.035f;
+        // Leave room for a turned shoulder and an extended arm, beyond the baked agent radius.
+        float wallInset = 0.70f / roomScale;
         var sources = new List<NavMeshBuildSource>
         {
             new NavMeshBuildSource
             {
                 shape = NavMeshBuildSourceShape.Box,
                 transform = Matrix4x4.Translate(new Vector3(-1.365f, -0.525f, 0.59f)),
-                size = new Vector3(4.03f, 0.10f, 3.68f),
+                size = new Vector3(4.03f - 2f * wallInset, 0.10f, 3.68f - 2f * wallInset),
                 area = 0
             }
         };
         // Bound the usable floor and mark the furniture footprints as non-walkable.
+        AddFootprint(sources, -1.03f, -1.03f, 0.23f, 0.85f); // inward-open door and hinge
         AddFootprint(sources, -1.87f, 0.72f, 0.80f, 1.86f); // DJ table and speakers
         AddFootprint(sources, -1.06f, 0.60f, 0.54f, 1.30f); // couch
         AddFootprint(sources, -1.065f, 1.52f, 0.74f, 0.76f); // full lampshade plus arm clearance
@@ -355,17 +375,19 @@ internal sealed class LivingRoomGuests
 
     private void BuildPlayerRoute()
     {
-        Vector3? booth = LivingRoomDJChallenge.StandSpot;
-        if (!booth.HasValue)
-            return;
+        Vector3 stand = LivingRoomDJChallenge.StandSpot ?? (booth.position + boothFront * 0.85f);
         Vector3 door = room.TransformPoint(new Vector3(-1.4255f, -0.475f, -1.0f));
         var path = new NavMeshPath();
         if (NavMesh.SamplePosition(door, out NavMeshHit from, 0.8f, NavMesh.AllAreas)
-            && NavMesh.SamplePosition(booth.Value, out NavMeshHit to, 0.8f, NavMesh.AllAreas)
-            && NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path) && path.corners.Length >= 2)
+            && NavMesh.SamplePosition(stand, out NavMeshHit to, 0.8f, NavMesh.AllAreas)
+            && NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete && path.corners.Length >= 2)
+        {
+            playerRoute.Add(door);
             playerRoute.AddRange(path.corners);
+            playerRoute.Add(stand);
+        }
         else
-            playerRoute.AddRange(new[] { door, booth.Value });
+            playerRoute.AddRange(new[] { door, stand });
     }
 
     private float DistanceToRoute(Vector3 point)
@@ -382,37 +404,48 @@ internal sealed class LivingRoomGuests
         return best;
     }
 
-    private void KeepOffRoute(Transform guest)
+    private bool PlaceGuest(Transform guest)
     {
-        // Step a guest who is standing in the player's way to the nearest open spot beside the route.
-        if (playerRoute.Count < 2 || DistanceToRoute(guest.position) >= RouteClearance)
-            return;
-        foreach (float radius in new[] { 0.5f, 0.8f, 1.1f, 1.4f, 1.8f })
+        Vector3 original = guest.position;
+        bool TryPlace(Vector3 candidate)
         {
-            for (int step = 0; step < 16; step++)
-            {
-                float angle = step * Mathf.PI * 2f / 16f;
-                Vector3 candidate = guest.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 0.15f, NavMesh.AllAreas)
-                    || DistanceToRoute(hit.position) < RouteClearance)
-                    continue;
-                bool crowded = false;
-                foreach (Transform other in group)
-                {
-                    if (other != guest && Vector3.Distance(other.position, hit.position) < 0.55f)
-                    {
-                        crowded = true;
-                        break;
-                    }
-                }
-                if (crowded)
-                    continue;
-                Vector3 moved = hit.position;
-                moved.y = guest.position.y;
-                guest.position = moved;
-                return;
-            }
+            if (!navigationInstance.valid ||
+                !NavMesh.SamplePosition(candidate, out NavMeshHit floor, 0.25f, NavMesh.AllAreas) ||
+                InTheWay(floor.position))
+                return false;
+            foreach (Guest placed in guests)
+                if (Vector3.ProjectOnPlane(placed.body.position - floor.position, Vector3.up).magnitude < BodyRadius * 2.4f)
+                    return false;
+            if (seatedGuests != null)
+                foreach (Transform seat in seatedGuests)
+                    if (Vector3.ProjectOnPlane(seat.position - floor.position, Vector3.up).magnitude < BodyRadius * 2.4f)
+                        return false;
+            guest.position = new Vector3(floor.position.x, original.y, floor.position.z);
+            return true;
         }
+
+        if (TryPlace(original))
+            return true;
+        for (float z = -1.25f; z <= 2.43f; z += 0.18f)
+            for (float x = -3.38f; x <= 0.65f; x += 0.18f)
+                if (TryPlace(room.TransformPoint(new Vector3(x, -0.475f, z))))
+                    return true;
+
+        // The remaining floor cannot accommodate this guest without blocking the player.
+        guest.gameObject.SetActive(false);
+        unplacedGuests.Add(guest.gameObject);
+        return false;
+    }
+
+    private bool InTheWay(Vector3 position) =>
+        (playerRoute.Count >= 2 && DistanceToRoute(position) < RouteClearance) || NearBooth(position);
+
+    private bool NearBooth(Vector3 position)
+    {
+        Vector3 offset = position - booth.position;
+        offset.y = 0f;
+        return offset.sqrMagnitude < BoothClearance * BoothClearance ||
+            (Vector3.Dot(offset, boothFront) >= 0f && Mathf.Abs(Vector3.Dot(offset, booth.forward)) < boothHalfWidth);
     }
 
     private static void AddObstacle(GameObject target, float radius)
@@ -439,13 +472,8 @@ internal sealed class LivingRoomGuests
         };
         var stops = new List<Vector3> { home.position };
         var path = new NavMeshPath();
-        // Shared hangout spots give every walker somewhere new to go: the booth, the middle of the room,
-        // and a few seeded random spots on the open floor.
-        Vector3 deck = room.InverseTransformPoint(booth.position);
         var hangouts = new List<Vector3>(localStops)
         {
-            new Vector3(deck.x - 0.75f, -0.475f, deck.z - 0.45f),
-            new Vector3(deck.x - 0.75f, -0.475f, deck.z + 0.45f),
             new Vector3(-1.40f, -0.475f, 0.58f),
             new Vector3(-1.10f, -0.475f, 1.75f),
         };
@@ -456,9 +484,9 @@ internal sealed class LivingRoomGuests
         foreach (Vector3 localStop in hangouts)
         {
             if (NavMesh.SamplePosition(room.TransformPoint(localStop), out NavMeshHit stop, 0.23f, NavMesh.AllAreas)
-                && DistanceToRoute(stop.position) >= RouteClearance * 0.75f
+                && !InTheWay(stop.position)
                 && NavMesh.CalculatePath(home.position, stop.position, NavMesh.AllAreas, path)
-                && path.status == NavMeshPathStatus.PathComplete)
+                && path.status == NavMeshPathStatus.PathComplete && PathIsClear(path))
                 stops.Add(stop.position);
         }
 
@@ -467,7 +495,7 @@ internal sealed class LivingRoomGuests
 
         guest.body.position = home.position;
         var agent = guest.body.gameObject.AddComponent<NavMeshAgent>();
-        agent.radius = 0.12f * room.lossyScale.x;
+        agent.radius = BodyRadius / Mathf.Max(guest.body.lossyScale.x, 1e-4f);
         agent.height = 1.30f * room.lossyScale.y;
         agent.speed = WalkSpeed;
         agent.acceleration = 3.5f;
@@ -484,21 +512,125 @@ internal sealed class LivingRoomGuests
         walkers.Add(guest.body, new Wanderer(agent, guest.animator, stops, index));
     }
 
-    internal const float PlayerBuffer = 0.62f;
+    private bool SegmentIsClear(Vector3 start, Vector3 end)
+    {
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(start, end) / 0.1f));
+        for (int i = 1; i <= steps; i++)
+            if (InTheWay(Vector3.Lerp(start, end, (float)i / steps)))
+                return false;
+        return true;
+    }
 
-    internal static bool EntersPlayerSpace(Vector3 current, Vector3 next, Vector3 player)
+    private bool PathIsClear(NavMeshPath path)
+    {
+        Vector3[] corners = path.corners;
+        for (int i = 1; i < corners.Length; i++)
+            if (!SegmentIsClear(corners[i - 1], corners[i]))
+                return false;
+        return true;
+    }
+
+    // Guests never walk closer than this to the player (metres).
+    internal const float PlayerBuffer = 0.95f;
+
+    internal bool CanStep(Transform mover, Vector3 end)
+    {
+        if (!SegmentIsClear(mover.position, end))
+            return false;
+        bool Blocks(Transform other) => other != null && other != mover &&
+            EntersSpace(mover.position, end, other.position, 2f * BodyRadius);
+        foreach (Guest other in guests)
+            if (Blocks(other.body))
+                return false;
+        if (seatedGuests != null)
+            for (int i = 0; i < seatedGuests.childCount; i++)
+                if (Blocks(seatedGuests.GetChild(i)))
+                    return false;
+        return true;
+    }
+
+    // Commit to one landing spot, even if the player's heading changes during the step.
+    internal bool TryYield(Transform guest, Vector3 player, float dt, out Vector3 next)
+    {
+        Vector3 start = guest.position;
+        next = start;
+        if (dt <= 0f)
+            return false;
+        if (!stepTargets.TryGetValue(guest, out Vector3 target))
+        {
+            Vector3 travel = Vector3.ProjectOnPlane((PlayerAhead ?? player) - player, Vector3.up);
+            Vector3 offset = Vector3.ProjectOnPlane(start - player, Vector3.up);
+            float along = Mathf.Clamp01(Vector3.Dot(offset, travel) / Mathf.Max(travel.sqrMagnitude, 0.00001f));
+            if ((offset - travel * along).sqrMagnitude >= PlayerBuffer * PlayerBuffer ||
+                !NavMesh.SamplePosition(start, out NavMeshHit floor, 0.28f, NavMesh.AllAreas))
+                return false;
+            Vector3 side = travel.sqrMagnitude > 0.0004f ? Vector3.Cross(Vector3.up, travel).normalized : offset.normalized;
+            if (side.sqrMagnitude < 0.5f)
+                side = guest.right;
+            if (Vector3.Dot(offset, side) < 0f)
+                side = -side;
+            bool found = false;
+            foreach (float angle in StepAngles)
+            {
+                Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * side;
+                Vector3 candidate = floor.position + direction * 0.85f;
+                if (NavMesh.Raycast(floor.position, candidate, out NavMeshHit edge, NavMesh.AllAreas))
+                    candidate = edge.position - direction * 0.08f;
+                Vector3 step = Vector3.ProjectOnPlane(candidate - floor.position, Vector3.up);
+                if (Vector3.Dot(step, direction) < 0.34f || EntersPlayerSpace(start, start + step, player))
+                    continue;
+                bool crowded = false;
+                foreach (Guest other in guests)
+                {
+                    if (other.body == guest)
+                        continue;
+                    Vector3 otherSpot = stepTargets.TryGetValue(other.body, out Vector3 landing) ? landing : other.body.position;
+                    if (Vector3.ProjectOnPlane(otherSpot - candidate, Vector3.up).sqrMagnitude < 0.60f * 0.60f)
+                    {
+                        crowded = true;
+                        break;
+                    }
+                }
+                if (crowded || !CanStep(guest, start + step))
+                    continue;
+                target = start + step;
+                stepTargets[guest] = target;
+                found = true;
+                break;
+            }
+            if (!found)
+                return false;
+        }
+        next = Vector3.MoveTowards(start, target, WalkSpeed * dt);
+        if (!CanStep(guest, next))
+        {
+            stepTargets.Remove(guest);
+            next = start;
+            return false;
+        }
+        if (next == target)
+            stepTargets.Remove(guest);
+        return next != start;
+    }
+
+    private static readonly float[] StepAngles = { 0f, 180f, 35f, -35f, 145f, -145f, 70f, -70f };
+
+    internal static bool EntersPlayerSpace(Vector3 current, Vector3 next, Vector3 player, float clearance = PlayerBuffer) =>
+        EntersSpace(current, next, player, clearance);
+
+    private static bool EntersSpace(Vector3 current, Vector3 next, Vector3 player, float clearance)
     {
         Vector3 fromPlayer = Vector3.ProjectOnPlane(current - player, Vector3.up);
         Vector3 step = Vector3.ProjectOnPlane(next - current, Vector3.up);
-        if (step.sqrMagnitude < 0.000001f)
+        if (step.sqrMagnitude <= 0f)
             return false;
 
         // If the player approaches a guest, allow the guest to move farther away.
-        if (fromPlayer.sqrMagnitude < PlayerBuffer * PlayerBuffer)
+        if (fromPlayer.sqrMagnitude < clearance * clearance)
             return Vector3.Dot(fromPlayer, step) < 0f;
 
         float along = Mathf.Clamp01(-Vector3.Dot(fromPlayer, step) / step.sqrMagnitude);
-        return (fromPlayer + step * along).sqrMagnitude < PlayerBuffer * PlayerBuffer;
+        return (fromPlayer + step * along).sqrMagnitude < clearance * clearance;
     }
 
     private sealed class Wanderer
@@ -509,6 +641,7 @@ internal sealed class LivingRoomGuests
         public Quaternion Facing { get; private set; }
 
         private readonly Animator animator;
+        private readonly NavMeshPath path = new();
         private readonly List<Vector3> stops;
         private float pause;
         private float walkingTime;
@@ -525,21 +658,38 @@ internal sealed class LivingRoomGuests
             pause = 1.6f + index * 0.39f;
         }
 
-        public void Update(float elapsed, Vector3? player)
+        public void YieldTo(Vector3 position)
+        {
+            if (IsWalking)
+                Agent.ResetPath();
+            IsWalking = false;
+            Agent.nextPosition = position;
+            pause = 0.8f;
+        }
+
+        public void Update(float elapsed, Vector3? player, List<Vector3> occupied, LivingRoomGuests crowd)
         {
             if (!Agent.isOnNavMesh)
                 return;
 
+            if (!crowd.CanStep(Agent.transform, Agent.nextPosition))
+            {
+                YieldTo(Agent.transform.position);
+                if (animator.runtimeAnimatorController != null)
+                    animator.SetFloat("Speed", 0f);
+                return;
+            }
             if (!IsWalking)
             {
                 pause -= elapsed;
                 if (pause > 0f)
                     return;
 
-                int next = PickStop(player);
+                int next = PickStop(player, occupied);
                 if (next >= 0)
                     stop = next;
-                IsWalking = next >= 0 && Agent.SetDestination(stops[stop]);
+                IsWalking = next >= 0 && Agent.CalculatePath(stops[stop], path) &&
+                    path.status == NavMeshPathStatus.PathComplete && crowd.PathIsClear(path) && Agent.SetPath(path);
                 walkingTime = 0f;
                 Facing = Agent.transform.rotation;
                 if (!IsWalking)
@@ -576,7 +726,10 @@ internal sealed class LivingRoomGuests
             pause = 3.5f + (index % 3) * 0.85f + Random.value * 3f;
         }
 
-        private int PickStop(Vector3? player)
+        /// <summary>Where this guest is heading, or standing if it is not walking.</summary>
+        public Vector3 Claim => IsWalking && Agent.hasPath ? Agent.destination : Agent.transform.position;
+
+        private int PickStop(Vector3? player, List<Vector3> occupied)
         {
             // Pick a different spot the player is not standing on, favouring spots far from the player.
             int best = -1;
@@ -584,6 +737,20 @@ internal sealed class LivingRoomGuests
             for (int i = 0; i < stops.Count; i++)
             {
                 if (i == stop && stops.Count > 1)
+                    continue;
+                // Never pick a spot another guest is standing on or already heading to.
+                bool taken = false;
+                foreach (Vector3 other in occupied)
+                {
+                    Vector3 gap = stops[i] - other;
+                    gap.y = 0f;
+                    if (gap.sqrMagnitude < BodyRadius * BodyRadius * 9f)
+                    {
+                        taken = true;
+                        break;
+                    }
+                }
+                if (taken)
                     continue;
                 float score = Random.value;
                 if (player.HasValue)
@@ -643,6 +810,8 @@ internal sealed class LivingRoomGuests
             model.SetParent(guest, false);
             model.localRotation = Quaternion.Euler(0f, -90f, 0f);
             FitModel(model, 1.30f + i * 0.045f);
+            if (!PlaceGuest(guest))
+                continue;
             guests.Add(new Guest(guest, i + RiggedSpots.Length, i != 1, false));
         }
 
@@ -693,7 +862,7 @@ internal sealed class LivingRoomGuests
         return result;
     }
 
-    public void Update(float pulse, float elapsed)
+    public void Update(float pulse, float hype, float elapsed)
     {
         foreach (var pose in animatedBones)
         {
@@ -707,8 +876,17 @@ internal sealed class LivingRoomGuests
         Vector3 local = room.InverseTransformPoint(playerPosition);
         bool inside = player != null && local.x > -3.35f && local.x < 0.65f
             && local.z > -1.25f && local.z < 2.45f;
+        PlayerAhead = inside ? playerPosition : null;
+        if (inside && previousPlayer.HasValue && elapsed > 0f)
+        {
+            Vector3 delta = Vector3.ProjectOnPlane(playerPosition - previousPlayer.Value, Vector3.up);
+            if (delta.magnitude < 0.4f)
+                PlayerAhead += Vector3.ClampMagnitude(delta / elapsed * 0.3f, 0.55f);
+        }
+        previousPlayer = inside ? playerPosition : null;
         if (!inside)
         {
+            stepTargets.Clear();
             greeted = false;
             entryDelay = 0.65f;
         }
@@ -733,12 +911,18 @@ internal sealed class LivingRoomGuests
         greetingTime += elapsed;
         partyTime += elapsed;
         danceEnergy = Mathf.Lerp(danceEnergy, pulse, 1f - Mathf.Exp(-elapsed * 2f));
-        danceTime += elapsed * (5.75f + danceEnergy * 1.45f);
+        danceTime += elapsed * (4.6f + danceEnergy * 1.45f + hype * 2f);
         float attention = Mathf.SmoothStep(0f, 1f, greetingTime / 0.40f)
             * (1f - Mathf.SmoothStep(0f, 1f, (greetingTime - 3.15f) / 0.9f));
         foreach (Guest guest in guests)
         {
             Quaternion facing = SocialFacing(guest);
+            Vector3 toBooth = Vector3.ProjectOnPlane(booth.position - guest.body.position, Vector3.up);
+            if (toBooth.sqrMagnitude > 0.01f)
+            {
+                float focus = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.9f, hype));
+                facing = Quaternion.Slerp(facing, Quaternion.LookRotation(toBooth), focus);
+            }
             if (guest.greets && attention > 0f)
             {
                 Vector3 toward = Vector3.ProjectOnPlane(playerPosition - guest.body.position, Vector3.up);
@@ -746,10 +930,36 @@ internal sealed class LivingRoomGuests
                     facing = Quaternion.Slerp(facing, Quaternion.LookRotation(toward), attention);
             }
 
-            Vector3 position = guest.spot;
+            if (inside && TryYield(guest.body, playerPosition, elapsed, out Vector3 step))
+            {
+                if (walkers.TryGetValue(guest.body, out Wanderer yieldingWalker))
+                    yieldingWalker.YieldTo(step);
+                Vector3 direction = step - guest.body.position;
+                Quaternion turn = direction.sqrMagnitude > 0.000001f ? Quaternion.LookRotation(direction) : guest.body.rotation;
+                guest.body.SetPositionAndRotation(step, Quaternion.RotateTowards(guest.body.rotation, turn, elapsed * 245f));
+                Vector3 stand = guest.body.localPosition;
+                stand.y = guest.spot.y;
+                yieldedSpots[guest.body] = stand;
+                if (performances.TryGetValue(guest.body, out PartyMotion stepping))
+                {
+                    stepping.Set(cast.Walk);
+                    stepping.SetSpeed(WalkSpeed / WalkClipSpeed);
+                    stepping.Update(elapsed);
+                }
+                continue;
+            }
+            Vector3 position = yieldedSpots.TryGetValue(guest.body, out Vector3 resting) ? resting : guest.spot;
             if (walkers.TryGetValue(guest.body, out Wanderer walker))
             {
-                walker.Update(elapsed, inside ? playerPosition : null);
+                occupied.Clear();
+                foreach (Guest other in guests)
+                {
+                    if (other.body == guest.body)
+                        continue;
+                    occupied.Add(walkers.TryGetValue(other.body, out Wanderer otherWalker)
+                        ? otherWalker.Claim : other.body.position);
+                }
+                walker.Update(elapsed, inside ? playerPosition : null, occupied, this);
                 position = group.InverseTransformPoint(walker.Agent.nextPosition);
                 if (walker.IsWalking)
                 {
@@ -768,9 +978,11 @@ internal sealed class LivingRoomGuests
             {
                 float cycle = (partyTime + guest.phase * 1.6f) / 9f;
                 int turn = Mathf.FloorToInt(cycle);
-                bool dancingNow = Mathf.Repeat(cycle, 1f) < (guest.dances ? 0.68f : 0.26f);
+                float danceShare = Mathf.Lerp(guest.dances ? 0.30f : 0.06f, 1f, hype);
+                bool dancingNow = Mathf.Repeat(cycle, 1f) < danceShare;
                 partyMotion.Set(dancingNow ? cast.Dance(turn + guest.danceStyle)
-                    : cast.Talk(turn + guest.danceStyle), guest.phase * 0.13f, dancingNow ? 0.65f : 1f);
+                    : cast.Talk(turn + guest.danceStyle), guest.phase * 0.13f);
+                partyMotion.SetSpeed(dancingNow ? Mathf.Lerp(0.58f, 0.92f, hype) : 1f);
                 partyMotion.Update(elapsed);
                 guest.body.rotation = Quaternion.RotateTowards(guest.body.rotation, facing, elapsed * 150f);
                 guest.body.localPosition = position;
@@ -937,10 +1149,16 @@ internal sealed class LivingRoomGuests
         bone.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight * 0.88f) * bone.rotation;
     }
 
-    public void Dispose()
+    public void Dispose(bool restoreRoom)
     {
         foreach (PartyMotion motion in performances.Values)
             motion.Dispose();
+        if (restoreRoom && !ownsGroup)
+        {
+            foreach (GameObject guest in unplacedGuests)
+                if (guest != null)
+                    guest.SetActive(true);
+        }
         navigationInstance.Remove();
         if (playerBlocker != null)
             Object.Destroy(playerBlocker);

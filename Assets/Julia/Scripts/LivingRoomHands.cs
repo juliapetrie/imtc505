@@ -37,9 +37,38 @@ internal sealed class LivingRoomHands
         public readonly Quaternion[] thumbRest = new Quaternion[3];
         public readonly float[] curl = new float[4];
         public float thumbCurl;
+        public Vector3 knobOffset;
+        public Vector3 restLocal;
+        public readonly System.Collections.Generic.List<Transform> contacts = new();
+        public bool wristMeasured;
+        public bool measurementAttempted;
+        public Quaternion sectionRotation;
+        public Vector2[] outline;
+        public Vector3 wristCentreLocal;
+        public float wristHalfAcross;
+        public float wristHalfThick;
     }
 
+    /// <summary>
+    /// Solid tops the drawn hands rest on instead of sinking into (the DJ deck and turntable). Only the
+    /// hand model is held up; the controller itself still moves freely.
+    /// </summary>
+    internal static readonly System.Collections.Generic.List<Collider> Surfaces = new();
+    // Gap kept between skin and surface, and the most a hand is ever lifted (beyond that it is under the
+    // table, not in it, and is left alone).
+    private const float SurfaceClearance = 0.006f;
+    private const float MaxSurfaceLift = 0.30f;
+
     private readonly Hand[] hands = new Hand[2];
+    // A point the drawn palm is pinned to (e.g. a door knob being held), or null to follow the controller.
+    private readonly Vector3?[] snaps = new Vector3?[2];
+
+    /// <summary>Pins the drawn palm to <paramref name="palm"/> while something is held; null releases it.</summary>
+    internal void Snap(int side, Vector3? palm)
+    {
+        if (side is 0 or 1)
+            snaps[side] = palm;
+    }
     private readonly Transform[] visibleTips = new Transform[2];
     private bool visible = true;
     private readonly Material skin;
@@ -113,6 +142,119 @@ internal sealed class LivingRoomHands
         middleKnuckle = hand?.middleKnuckle;
         thumbBase = hand?.thumbBase;
         return wrist != null && middleKnuckle != null && thumbBase != null;
+    }
+
+    /// <summary>
+    /// The real cross-section of this hand model at the wrist, measured from its own mesh: the centre of the
+    /// cut (world space), and half its width (across the hand, thumb side to little-finger side) and half its
+    /// thickness (palm to back of hand), in metres. Measured once, so the forearm can end exactly as wide as the
+    /// hand's wrist instead of a guessed size.
+    /// </summary>
+    internal bool TryGetWristSection(int side, out Vector3 centre, out float halfAcross, out float halfThick, out Quaternion rotation, out Vector2[] outline)
+    {
+        centre = default;
+        rotation = Quaternion.identity;
+        outline = null;
+        halfAcross = halfThick = 0f;
+        Hand hand = side is 0 or 1 ? hands[side] : null;
+        if (hand == null || hand.wrist == null || hand.middleKnuckle == null || hand.thumbBase == null)
+            return false;
+        if (!hand.measurementAttempted)
+        {
+            hand.measurementAttempted = true;
+            MeasureWrist(hand);
+        }
+        if (!hand.wristMeasured)
+            return false;
+        centre = hand.wrist.TransformPoint(hand.wristCentreLocal);
+        rotation = hand.wrist.rotation * hand.sectionRotation;
+        outline = hand.outline;
+        halfAcross = hand.wristHalfAcross;
+        halfThick = hand.wristHalfThick;
+        return true;
+    }
+
+    private static bool MeasureWrist(Hand hand)
+    {
+        Vector3 origin = hand.wrist.position;
+        Vector3 forward = (hand.middleKnuckle.position - origin).normalized;
+        Vector3 across = Vector3.ProjectOnPlane(hand.thumbBase.position - origin, forward);
+        if (forward.sqrMagnitude < 0.5f || across.sqrMagnitude < 1e-8f)
+            return false;
+        across.Normalize();
+        Vector3 normal = Vector3.Cross(forward, across).normalized;
+
+        var renderer = hand.root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        if (renderer == null || renderer.sharedMesh == null)
+            return false;
+
+        // Intersect the actual triangles near the heel of the hand. A vertex band around the
+        // bone can miss one side of the wrist or pick up the wider base of the palm.
+        var baked = new Mesh();
+        renderer.BakeMesh(baked, false);
+        Vector3[] points = baked.vertices;
+        int[] triangles = baked.triangles;
+        Object.Destroy(baked);
+        float heel = float.PositiveInfinity;
+        for (int i = 0; i < points.Length; i++)
+        {
+            Vector3 delta = renderer.transform.TransformPoint(points[i]) - origin;
+            points[i] = new Vector3(Vector3.Dot(delta, across), Vector3.Dot(delta, normal),
+                Vector3.Dot(delta, forward));
+            heel = Mathf.Min(heel, points[i].z);
+        }
+        float plane = Mathf.Max(0f, heel + 0.005f);
+        var cuts = new System.Collections.Generic.List<Vector2>();
+        var bounds = new Bounds();
+        bool found = false;
+        for (int i = 0; i < triangles.Length; i += 3)
+        {
+            for (int edge = 0; edge < 3; edge++)
+            {
+                Vector3 a = points[triangles[i + edge]];
+                Vector3 b = points[triangles[i + (edge + 1) % 3]];
+                if ((a.z < plane) == (b.z < plane))
+                    continue;
+                Vector3 cut = Vector3.Lerp(a, b, (plane - a.z) / (b.z - a.z));
+                cuts.Add(cut);
+                if (found)
+                    bounds.Encapsulate(cut);
+                else
+                    bounds = new Bounds(cut, Vector3.zero);
+                found = true;
+            }
+        }
+        if (!found || bounds.extents.x < 0.005f || bounds.extents.y < 0.005f)
+            return false;
+        Vector3 centre = origin + across * bounds.center.x + normal * bounds.center.y + forward * plane;
+        // Each intersected triangle contributes a segment. Sample its perimeter in the
+        // same angular order as the forearm rings, retaining the palm's asymmetry.
+        hand.outline = new Vector2[LivingRoomArms.TubeSides + 1];
+        for (int i = 0; i < hand.outline.Length - 1; i++)
+        {
+            float angle = 2f * Mathf.PI * i / LivingRoomArms.TubeSides;
+            Vector2 ray = new Vector2(bounds.extents.x * Mathf.Cos(angle), bounds.extents.y * Mathf.Sin(angle));
+            float radius = 0f;
+            for (int e = 0; e + 1 < cuts.Count; e += 2)
+            {
+                Vector2 a = cuts[e] - (Vector2)bounds.center;
+                Vector2 edge = cuts[e + 1] - cuts[e];
+                float det = ray.x * edge.y - ray.y * edge.x;
+                if (Mathf.Abs(det) < 1e-10f)
+                    continue;
+                float u = (a.x * ray.y - a.y * ray.x) / det;
+                if (u >= -0.0001f && u <= 1.0001f)
+                    radius = Mathf.Max(radius, (a.x * edge.y - a.y * edge.x) / det);
+            }
+            hand.outline[i] = ray * (radius > 0f ? radius : 1f);
+        }
+        hand.outline[^1] = hand.outline[0];
+        hand.sectionRotation = Quaternion.Inverse(hand.wrist.rotation) * Quaternion.LookRotation(forward, normal);
+        hand.wristCentreLocal = hand.wrist.InverseTransformPoint(centre);
+        hand.wristHalfAcross = bounds.extents.x;
+        hand.wristHalfThick = bounds.extents.y;
+        hand.wristMeasured = true;
+        return true;
     }
 
     internal bool TryGetPalm(int side, out Vector3 palm)
@@ -216,6 +358,13 @@ internal sealed class LivingRoomHands
             hand.root.transform.localPosition = rootInController.GetColumn(3);
             hand.root.transform.localRotation = rootInController.rotation;
         }
+        hand.restLocal = hand.root.transform.localPosition;
+        foreach (string point in new[] { "Wrist", "Palm", "IndexTip", "MiddleTip", "RingTip", "LittleTip", "ThumbTip",
+                     "IndexIntermediate", "MiddleIntermediate" })
+        {
+            if (bones.TryGetValue(prefix + point, out Transform contact))
+                hand.contacts.Add(contact);
+        }
         return hand;
     }
 
@@ -230,7 +379,10 @@ internal sealed class LivingRoomHands
             if (hand.root.activeSelf != tracked)
                 hand.root.SetActive(tracked);
             if (!tracked)
+            {
+                hand.knobOffset = Vector3.zero;
                 continue;
+            }
             // UI poking follows the drawn fingertip (the avatar may set its own tip after we start).
             Transform pokeTip = visibleTips[side] != null ? visibleTips[side] : hand.indexTip;
             if (hand.poke != null && pokeTip != null && hand.poke.attachTransform != pokeTip)
@@ -243,6 +395,13 @@ internal sealed class LivingRoomHands
             float others = Mathf.Lerp(0.12f, 1f, grip);
             float thumb = LivingRoomInput.ThumbResting(side) ? Mathf.Lerp(0.55f, 0.9f, grip)
                 : Mathf.Lerp(0f, 0.25f, grip);
+            bool onKnob = snaps[side].HasValue;
+            if (onKnob)
+            {
+                index = 0.62f;
+                others = 0.72f;
+                thumb = 0.58f;
+            }
             float ease = 1f - Mathf.Exp(-dt * 22f);
             hand.curl[0] = Mathf.Lerp(hand.curl[0], index, ease);
             for (int f = 1; f < 4; f++)
@@ -264,7 +423,43 @@ internal sealed class LivingRoomHands
                     joint.localRotation = hand.thumbRest[j]
                         * Quaternion.AngleAxis(CurlSign * hand.thumbCurl * ThumbBend[j], Vector3.right);
             }
+            KeepAboveSurfaces(hand);
+            Vector3 targetOffset = onKnob && hand.palm != null
+                ? snaps[side].Value - hand.palm.position : Vector3.zero;
+            hand.knobOffset = Vector3.Lerp(hand.knobOffset, targetOffset, ease);
+            hand.root.transform.position += hand.knobOffset;
         }
+    }
+
+    private static void KeepAboveSurfaces(Hand hand)
+    {
+        Transform root = hand.root.transform;
+        root.localPosition = hand.restLocal;
+        if (Surfaces.Count == 0)
+            return;
+        float lift = 0f;
+        foreach (Transform contact in hand.contacts)
+        {
+            Vector3 point = contact.position;
+            foreach (Collider surface in Surfaces)
+            {
+                if (surface == null || !surface.enabled)
+                    continue;
+                Bounds bounds = surface.bounds;
+                if (point.x < bounds.min.x || point.x > bounds.max.x || point.z < bounds.min.z || point.z > bounds.max.z
+                    || point.y > bounds.max.y + SurfaceClearance)
+                    continue;
+                // Cast down from above the surface to find its top right under this point.
+                var ray = new Ray(new Vector3(point.x, bounds.max.y + 0.05f, point.z), Vector3.down);
+                if (!surface.Raycast(ray, out RaycastHit hit, bounds.size.y + 0.1f))
+                    continue;
+                float depth = hit.point.y + SurfaceClearance - point.y;
+                if (depth > lift && depth <= MaxSurfaceLift)
+                    lift = depth;
+            }
+        }
+        if (lift > 0f)
+            root.position += Vector3.up * lift;
     }
 
     internal void Dispose()

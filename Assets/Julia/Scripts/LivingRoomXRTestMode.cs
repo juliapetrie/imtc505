@@ -31,8 +31,9 @@ public sealed class LivingRoomXRTestMode : MonoBehaviour
     private const string AutoItem = MenuRoot + "Auto (simulator when no headset)";
     private const string SimulatorItem = MenuRoot + "Simulator only (no headset)";
     private const string HeadsetItem = MenuRoot + "Headset only";
-    // How long Auto waits for a headset session before falling back to the simulator.
-    private const float HeadsetWait = 1.5f;
+    // How long Auto waits for a headset before falling back to the simulator. Quest Link can take a few
+    // seconds to start its session, and the simulator must never take over a real headset.
+    private const float HeadsetWait = 5f;
 
     private static Mode Current => (Mode)EditorPrefs.GetInt(ModeKey, (int)Mode.Auto);
 
@@ -103,15 +104,29 @@ public sealed class LivingRoomXRTestMode : MonoBehaviour
     }
 
     private float waited;
+    private GameObject spawnedSimulator;
 
     private void Update()
     {
+        if (spawnedSimulator != null)
+        {
+            // Auto mode only: a headset that comes up after the fallback takes over again, so the simulator
+            // never drives the camera while someone is wearing the headset.
+            if (Current == Mode.Auto && HeadsetPresent())
+            {
+                Debug.Log("XR Test Mode: headset found after all, removing the XR Interaction Simulator.");
+                foreach (var simulator in FindObjectsByType<XRInteractionSimulator>(FindObjectsInactive.Include))
+                    Destroy(simulator.gameObject);
+                Destroy(gameObject);
+            }
+            return;
+        }
         if (FindAnyObjectByType<XRInteractionSimulator>() != null)
         {
             Destroy(gameObject);
             return;
         }
-        if (Current == Mode.Auto && HeadsetRunning())
+        if (Current == Mode.Auto && HeadsetPresent())
         {
             Debug.Log("XR Test Mode: headset found, using it.");
             Destroy(gameObject);
@@ -120,33 +135,52 @@ public sealed class LivingRoomXRTestMode : MonoBehaviour
         waited += Time.unscaledDeltaTime;
         if (Current == Mode.Simulator || waited >= HeadsetWait)
         {
-            SpawnSimulator();
-            Destroy(gameObject);
+            spawnedSimulator = SpawnSimulator();
+            // Simulator-only mode has nothing more to watch; Auto keeps watching for a late headset.
+            if (spawnedSimulator == null || Current == Mode.Simulator)
+                Destroy(gameObject);
         }
     }
 
-    private static bool HeadsetRunning()
+    /// <summary>A real headset: its display is running, or it is connected and reporting as a head device.</summary>
+    private static bool HeadsetPresent()
     {
         var displays = new List<XRDisplaySubsystem>();
         SubsystemManager.GetSubsystems(displays);
-        return displays.Exists(display => display.running);
+        if (displays.Exists(display => display.running))
+            return true;
+        var heads = new List<InputDevice>();
+        InputDevices.GetDevicesWithCharacteristics(InputDeviceCharacteristics.HeadMounted, heads);
+        // The simulator's own head device does not count.
+        return heads.Exists(device => device.isValid && !device.name.Contains("Simulated"));
     }
 
-    private static void SpawnSimulator()
+    private static GameObject SpawnSimulator()
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(SimulatorPath);
         if (prefab == null)
         {
             Debug.LogWarning("XR Test Mode: the XR Interaction Simulator sample is missing. Import it from " +
                 "Package Manager > XR Interaction Toolkit > Samples.");
-            return;
+            return null;
         }
-        GameObject simulator = Instantiate(prefab);
+        // Build it under an inactive holder so its settings can be changed before it starts. By default the
+        // simulator removes every real headset from the Input System when it starts and never adds it back,
+        // which would leave a late headset showing the simulated head instead of tracking the player's head.
+        var holder = new GameObject("XR Test Mode Holder");
+        holder.SetActive(false);
+        GameObject simulator = Instantiate(prefab, holder.transform);
         simulator.name = prefab.name;
+        if (Current == Mode.Auto)
+            foreach (var lifecycle in simulator.GetComponentsInChildren<SimulatedDeviceLifecycleManager>(true))
+                lifecycle.removeOtherHMDDevices = false;
+        simulator.transform.SetParent(null, false);
+        Destroy(holder);
         DontDestroyOnLoad(simulator);
         Debug.Log("XR Test Mode: no headset, so the XR Interaction Simulator is driving the player. " +
             "WASD/QE move, right-drag looks, Tab cycles head/controllers, Shift+IJKL is the left stick, " +
             "T trigger, G grip. Change this under Tools > Living Room > XR Test Mode.");
+        return simulator;
     }
 #endif
 }

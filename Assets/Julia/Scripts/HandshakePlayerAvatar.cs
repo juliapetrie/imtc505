@@ -23,6 +23,25 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     internal bool ExternalHands { get; set; }
     /// <summary>Set when another script draws the whole player body; this avatar's body is then hidden.</summary>
     internal bool ExternalBody { get; set; }
+    /// <summary>
+    /// Set when another script draws the player's arms (shoulder to wrist); this avatar's own arms are then
+    /// folded away and left alone.
+    /// </summary>
+    internal bool ExternalArms { get; set; }
+    internal bool ExternalEyeHeight { get; set; }
+
+    /// <summary>The avatar's shoulder joint and its upper and forearm lengths (world metres), for drawing arms.</summary>
+    internal bool TryGetArm(int side, out Transform shoulder, out float upperLength, out float lowerLength)
+    {
+        Arm arm = side == 0 ? leftArm : rightArm;
+        shoulder = arm != null && arm.IsValid ? arm.Shoulder : null;
+        upperLength = arm?.UpperLength ?? 0f;
+        lowerLength = arm?.LowerLength ?? 0f;
+        return shoulder != null && upperLength > 0.05f && lowerLength > 0.05f;
+    }
+
+    /// <summary>The avatar's body root (for its facing), or null.</summary>
+    internal Transform Body => body ? body.transform : null;
     readonly Transform[][] externalHandFrames = new Transform[2][];
     Material externalSkin;
     bool externalSkinApplied;
@@ -42,7 +61,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     }
     // Camera Y Offset is an absolute height in device mode and an adjustment
     // relative to this reference height when the headset supplies floor height.
-    const float FloorTrackingReferenceHeight = 1.65f;
+    internal const float FloorTrackingReferenceHeight = 1.65f;
 
     GameObject body;
     GameObject fallbackLeft;
@@ -327,7 +346,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             if (rightHandModel && rightHandModel.gameObject.activeSelf) rightHandModel.gameObject.SetActive(false);
             if (fallbackLeft && fallbackLeft.activeSelf) fallbackLeft.SetActive(false);
         }
-        if (xrOrigin && xrOrigin.CameraFloorOffsetObject)
+        if (!ExternalEyeHeight && xrOrigin && xrOrigin.CameraFloorOffsetObject)
         {
             var trackingSpace = xrOrigin.CameraFloorOffsetObject.transform;
             Vector3 offset = trackingSpace.localPosition;
@@ -340,7 +359,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
                 trackingSpace.localPosition = offset;
             }
         }
-        if (!showAvatar) return;
+        if (!showAvatar || !body || !headset) return;
         if (ExternalBody)
         {
             if (body && body.activeSelf) body.SetActive(false);
@@ -361,8 +380,22 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         // Teleport moves the XR origin. Keep the model's standing pose on that floor.
         if (xrOrigin && xrOrigin.Origin) bodyPosition.y = xrOrigin.Origin.transform.position.y - soleOffset;
         body.transform.SetPositionAndRotation(bodyPosition, rotation);
-        leftArm.UpdatePose(leftController, body.transform, XRNode.LeftHand, -1f);
-        rightArm.UpdatePose(rightController, body.transform, XRNode.RightHand, 1f, cuppedHold: HandshakePalm != null);
+        // With articulated hands, each arm reaches for that hand's real wrist (behind the controller, and
+        // moved when the hand rests on the decks or grips the door knob) so the forearm always meets it.
+        // Lost when scripts are recompiled while playing: nothing left to pose.
+        if (leftArm == null || rightArm == null)
+            return;
+        if (ExternalArms)
+        {
+            // Someone else draws the arms: fold these away (the shoulder joint itself stays where it is).
+            leftArm.Hide();
+            rightArm.Hide();
+            return;
+        }
+        leftArm.UpdatePose(leftController, body.transform, XRNode.LeftHand, -1f,
+            handFrame: ExternalHands ? externalHandFrames[0] : null);
+        rightArm.UpdatePose(rightController, body.transform, XRNode.RightHand, 1f, cuppedHold: HandshakePalm != null,
+            handFrame: ExternalHands ? externalHandFrames[1] : null);
         if (ExternalHands)
         {
             // The articulated hands replace the avatar's own: line each forearm up with its hand's wrist
@@ -391,6 +424,16 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     sealed class Arm
     {
         readonly Transform shoulder;
+        public Transform Shoulder => shoulder;
+        public float UpperLength { get; private set; }
+        public float LowerLength { get; private set; }
+
+        /// <summary>Shrinks the whole arm (and the hand at its end) into the shoulder.</summary>
+        public void Hide()
+        {
+            if (shoulder)
+                shoulder.localScale = Vector3.one * 0.0001f;
+        }
         readonly Transform elbow;
         readonly Transform wrist;
         readonly Transform knuckles;
@@ -477,6 +520,8 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             bones.TryGetValue("Fingers" + side + "_end", out fingertip);
             palmNormalLocal = wrist.InverseTransformDirection(GetPalmNormal(wrist, knuckles, thumb, fingers, fingertip));
 
+            UpperLength = Vector3.Distance(shoulder.position, elbow.position);
+            LowerLength = Vector3.Distance(elbow.position, wrist.position);
             shoulderRest = shoulder.localRotation;
             elbowRest = elbow.localRotation;
             wristRest = wrist.localRotation;
@@ -507,8 +552,10 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             tipPosition = fingertip ? fingertip.position : fingers.position;
         }
 
-        public void UpdatePose(Transform controller, Transform body, XRNode node, float side, bool cuppedHold = false)
+        public void UpdatePose(Transform controller, Transform body, XRNode node, float side, bool cuppedHold = false,
+            Transform[] handFrame = null)
         {
+            bool followHand = handFrame != null && handFrame[0] && handFrame[0].gameObject.activeInHierarchy;
             elbow.localPosition = elbowRestPosition;
             wrist.localPosition = wristRestPosition;
             shoulder.localRotation = shoulderRest;
@@ -523,8 +570,10 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             bool tracked = device.TryGetFeatureValue(CommonUsages.isTracked, out bool isTracked)
                 ? isTracked
                 : device.isValid;
-            Vector3 target = tracked ? controller.position :
-                start + body.TransformDirection(new Vector3(0.06f * side, -0.47f, 0.12f));
+            Vector3 target = followHand ? handFrame[0].position
+                : tracked ? controller.position
+                : start + body.TransformDirection(new Vector3(0.06f * side, -0.47f, 0.12f));
+            tracked |= followHand;
             Vector3 reach = target - start;
             Vector3 direction = reach.sqrMagnitude > 0.000001f ? reach.normalized : -body.up;
 
@@ -539,10 +588,39 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
                 (2f * distance);
             float bend = Mathf.Sqrt(Mathf.Max(0f, upperLength * upperLength - along * along));
             Vector3 hint = body.TransformDirection(new Vector3(0.45f * side, -1f, -0.2f));
+            if (followHand && handFrame[1])
+            {
+                // The elbow trails the hand: behind it along the forearm's natural line, then down and out.
+                Vector3 handPointing = handFrame[1].position - handFrame[0].position;
+                if (handPointing.sqrMagnitude > 1e-6f)
+                    hint = -handPointing.normalized * 1.2f + hint.normalized;
+            }
             Vector3 pole = Vector3.ProjectOnPlane(hint, direction);
             if (pole.sqrMagnitude < 0.01f)
                 pole = Vector3.ProjectOnPlane(body.right * side, direction);
 
+            if (followHand && handFrame[1] && bend > 1e-4f)
+            {
+                // Swing the elbow round the shoulder-wrist line to the spot that keeps the forearm most in line
+                // with the hand (so the wrist does not kink), without letting the elbow ride up.
+                Vector3 handPointing = (handFrame[1].position - handFrame[0].position).normalized;
+                Vector3 wristPoint = start + direction * distance;
+                Vector3 basePole = pole.normalized;
+                float bestCost = float.MaxValue;
+                for (float turn = -100f; turn <= 100f; turn += 10f)
+                {
+                    Vector3 candidate = Quaternion.AngleAxis(turn, direction) * basePole;
+                    Vector3 elbowPoint = start + direction * along + candidate * bend;
+                    float kink = Vector3.Angle(wristPoint - elbowPoint, handPointing);
+                    float raised = Mathf.Max(0f, Vector3.Dot(candidate, Vector3.up)) * 60f;
+                    float cost = kink + raised + Mathf.Abs(turn) * 0.05f;
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        pole = candidate;
+                    }
+                }
+            }
             Vector3 solvedElbow = start + direction * along + pole.normalized * bend;
             shoulder.rotation = Quaternion.FromToRotation(upper, solvedElbow - start) * shoulder.rotation;
             elbow.rotation = Quaternion.FromToRotation(wrist.position - elbow.position,

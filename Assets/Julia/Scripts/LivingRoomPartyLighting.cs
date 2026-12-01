@@ -35,7 +35,9 @@ internal sealed class LivingRoomPartyLighting
         oldAmbient = RenderSettings.ambientLight;
         oldReflections = RenderSettings.reflectionIntensity;
         RenderSettings.ambientMode = AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.045f, 0.039f, 0.086f);
+        // Dim purple party fill. Kept bright enough that faces, hands and furniture facing away from the
+        // coloured lights are still readable in the headset (the darker 0.045/0.039/0.086 crushed them to black).
+        RenderSettings.ambientLight = new Color(0.13f, 0.11f, 0.22f);
         RenderSettings.reflectionIntensity = 0.18f;
 
         foreach (GameObject root in room.gameObject.scene.GetRootGameObjects())

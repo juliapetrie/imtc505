@@ -26,24 +26,43 @@ internal static class LivingRoomInput
     internal static bool IsTracked(int hand)
     {
         Transform controller = Controller(hand);
-        return controller != null && controller.gameObject.activeInHierarchy;
+        if (controller == null || !controller.gameObject.activeInHierarchy)
+            return false;
+        if (Device(hand)?.isTracked.isPressed == true)
+            return true;
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(hand == 0
+            ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
+        return device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked, out bool tracked) && tracked;
     }
-
-    /// <summary>The larger of trigger and grip, 0..1.</summary>
-    internal static float Squeeze(int hand) => Mathf.Max(Trigger(hand), Grip(hand));
 
     internal static float Trigger(int hand)
     {
         Resolve();
         var interactor = interactors[hand];
-        return interactor != null && interactor.activateInput != null ? interactor.activateInput.ReadValue() : 0f;
+        float fromToolkit = interactor != null && interactor.activateInput != null ? interactor.activateInput.ReadValue() : 0f;
+        // Also read the controller directly, so a toolkit reader that is not bound (or is paused by an
+        // interaction) never swallows a real trigger pull on the headset.
+        return Mathf.Max(fromToolkit, Axis(hand, "trigger", UnityEngine.XR.CommonUsages.trigger));
     }
 
     internal static float Grip(int hand)
     {
         Resolve();
         var interactor = interactors[hand];
-        return interactor != null && interactor.selectInput != null ? interactor.selectInput.ReadValue() : 0f;
+        float fromToolkit = interactor != null && interactor.selectInput != null ? interactor.selectInput.ReadValue() : 0f;
+        return Mathf.Max(fromToolkit, Axis(hand, "grip", UnityEngine.XR.CommonUsages.grip));
+    }
+
+    private static float Axis(int hand, string control, UnityEngine.XR.InputFeatureUsage<float> usage)
+    {
+        float value = 0f;
+        if (Device(hand)?.TryGetChildControl<AxisControl>(control) is { } axis)
+            value = axis.ReadValue();
+        var xr = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(hand == 0
+            ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
+        if (xr.isValid && xr.TryGetFeatureValue(usage, out float xrValue))
+            value = Mathf.Max(value, xrValue);
+        return value;
     }
 
     /// <summary>True while the thumb rests on the face buttons or stick (capacitive touch).</summary>
@@ -91,16 +110,27 @@ internal static class LivingRoomInput
         Resolve();
         if (interactors[hand] is NearFarInteractor nearFar && nearFar.farInteractionCaster != null)
         {
-            Transform cast = nearFar.farInteractionCaster.effectiveCastOrigin;
+            // The raw aim pose, not the toolkit's stabilised (smoothed, lagging) copy: the hit must land
+            // exactly where the controller points right now, or players have to point "elsewhere".
+            Transform cast = nearFar.farInteractionCaster.castOrigin != null
+                ? nearFar.farInteractionCaster.castOrigin : nearFar.farInteractionCaster.effectiveCastOrigin;
             if (cast != null)
                 return new Ray(cast.position, cast.forward);
         }
         Transform controller = Controller(hand);
         if (controller == null)
             return new Ray(Vector3.zero, Vector3.forward);
-        // Fallback: tip the grip direction down to roughly where a pointing hand aims.
+        // Preserve the angle used to reach the physical deck controls.
         return new Ray(controller.position, controller.rotation * Quaternion.Euler(35f, 0f, 0f) * Vector3.forward);
     }
+
+    internal static NearFarInteractor MenuPointer(int hand)
+    {
+        Resolve();
+        return interactors[hand] as NearFarInteractor;
+    }
+
+    private static readonly string[] StickNames = { "thumbstick", "primary2DAxis", "joystick" };
 
     /// <summary>The thumbstick, -1..1 on each axis.</summary>
     internal static Vector2 Stick(int hand)
@@ -108,10 +138,14 @@ internal static class LivingRoomInput
         var device = Device(hand);
         if (device != null)
         {
-            foreach (string name in new[] { "thumbstick", "primary2DAxis", "joystick" })
+            foreach (string name in StickNames)
             {
                 if (device.TryGetChildControl<Vector2Control>(name) is { } stick)
-                    return stick.ReadValue();
+                {
+                    Vector2 value = stick.ReadValue();
+                    if (value.sqrMagnitude > 0.0001f)
+                        return value;
+                }
             }
         }
         // Fallback: the XR device layer, in case the controller is not visible to the Input System.
@@ -130,8 +164,7 @@ internal static class LivingRoomInput
 
     private static bool Touched(int hand, string control)
     {
-        var device = hand == 0 ? UnityEngine.InputSystem.XR.XRController.leftHand
-            : UnityEngine.InputSystem.XR.XRController.rightHand;
+        var device = Device(hand);
         return device != null && device.TryGetChildControl<ButtonControl>(control) is { } button && button.isPressed;
     }
 

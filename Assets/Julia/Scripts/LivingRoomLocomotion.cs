@@ -33,6 +33,7 @@ internal sealed class LivingRoomLocomotion : ITunnelingVignetteProvider
     private readonly Transform head;
     private Vector3 velocity;
     private bool moving;
+    private bool turnHeld;
     private readonly GameObject vignette;
     private readonly TunnelingVignetteController vignetteController;
 
@@ -80,7 +81,7 @@ internal sealed class LivingRoomLocomotion : ITunnelingVignetteProvider
         foreach (var smoothTurn in origin.GetComponentsInChildren<ContinuousTurnProvider>(true))
             Toggle(smoothTurn, false);
         foreach (var snapTurn in origin.GetComponentsInChildren<SnapTurnProvider>(true))
-            Toggle(snapTurn, true);
+            Toggle(snapTurn, false);
         if (vignettePrefab != null)
         {
             vignette = Object.Instantiate(vignettePrefab, head, false);
@@ -104,7 +105,18 @@ internal sealed class LivingRoomLocomotion : ITunnelingVignetteProvider
         }
         body.radius = 0.18f;
         body.stepOffset = 0.05f;
-        floorY = origin.transform.position.y;
+        // Stand the player on the room's real floor. The rig's own starting height in the scene can be well
+        // above it, which put the player's eyes and hands about a metre too high (out of reach of the menus).
+        floorY = room.TransformPoint(new Vector3(0f, Floor, 0f)).y;
+        Vector3 start = origin.transform.position;
+        if (!Mathf.Approximately(start.y, floorY))
+        {
+            Debug.Log($"Living room: player rig started {start.y - floorY:0.00} m off the floor; standing it on the floor.");
+            bool wasOn = body.enabled;
+            body.enabled = false;
+            origin.transform.position = new Vector3(start.x, floorY, start.z);
+            body.enabled = wasOn;
+        }
 
         blockers = new GameObject("Living Room Walk Blockers");
         blockers.transform.SetParent(room, false);
@@ -137,6 +149,15 @@ internal sealed class LivingRoomLocomotion : ITunnelingVignetteProvider
     {
         if (origin == null || head == null)
             return;
+        Vector2 turn = LivingRoomInput.Stick(1);
+        if (Mathf.Abs(turn.x) < 0.30f)
+            turnHeld = false;
+        else if (!turnHeld && Mathf.Abs(turn.x) >= 0.65f && Mathf.Abs(turn.x) > Mathf.Abs(turn.y))
+        {
+            turnHeld = true;
+            origin.RotateAroundCameraUsingOriginUp(Mathf.Sign(turn.x) * 45f);
+        }
+
         // Keep the collision capsule under the player's head as they walk around the play space.
         Vector3 headLocal = origin.transform.InverseTransformPoint(head.position);
         if (body != null)

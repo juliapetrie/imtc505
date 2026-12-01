@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.XR;
-using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -17,12 +15,9 @@ internal sealed class LivingRoomEntrance
     private const float KnobY = 0.193f;
     private const float KnobZ = -1.462f;
     // The interactive knob sits at a comfortable standing height above the floor (metres).
-    private const float KnobHeight = 1.0f;
+    private const float KnobHeight = 1.2f;
     private readonly Transform room;
     private readonly Unity.XR.CoreUtils.XROrigin playerOrigin;
-    private const float StandingEyeHeight = 1.65f;
-    private float? floorTrackingOffset;
-    private float headTrackedFor;
     private readonly GameObject rig;
     private readonly Transform door;
     private readonly Transform hinge;
@@ -33,21 +28,26 @@ internal sealed class LivingRoomEntrance
     private readonly MeshRenderer[] windowPanes;
     private readonly Light[] windowSpills;
     private readonly MaterialPropertyBlock windowProperties = new();
-    private readonly Collider knockTarget;
+    private readonly Transform insideKnob;
+    private bool HandleAvailable => !doorRequested && opening < 0.05f;
     private readonly bool[] squeezeHeld = new bool[2];
     // The handle: grab it (grip or trigger) and twist your wrist past UnlatchAngle to open the door.
     // Just holding the grip also turns it (HoldTurnSpeed degrees a second), so nobody gets stuck outside.
     private const float UnlatchAngle = 40f;
-    private const float HoldTurnSpeed = 38f;
+    private const float HoldTurnSpeed = 18f;
+    // Pink twist arrow at the knob, and the brief slide that lines the player up
+    // with the doorway once the door unlatches (so they never start walking through it into the frame).
+    private LineRenderer twistArc;
+    private LineRenderer twistHead;
+    private Material twistMaterial;
+    private float recentre;
     private const float KnobReach = 0.16f;
     private float knobHeldFor;
     private readonly Transform knob;
-    private readonly Renderer knobRenderer;
     private readonly Material knobMaterial;
     private int knobHand = -1;
     private Vector3 knobGrabUp;
     private float knobTurn;
-    private bool spawnAligned;
     private bool reachedBooth;
     private readonly MeshFilter doorFilter;
     private readonly Mesh originalDoorMesh;
@@ -59,58 +59,35 @@ internal sealed class LivingRoomEntrance
     private readonly NavMeshPath arrowPath = new();
     private readonly List<Vector3> arrowCorners = new();
     private float arrowRepath;
-    private const int ArrowCount = 14;
+    private const int ArrowCount = 20;
     private const float ArrowSpacing = 0.5f;
-    private readonly Collider doorLeaf;
+    private readonly BoxCollider doorLeaf;
+    private readonly List<(Transform upper, Transform elbow, Transform wrist)> doorArms = new();
+    private readonly List<(Transform bone, Quaternion rest)> doorPose = new();
     private readonly AudioSource knockAudio;
     private readonly AudioClip knockClip;
     private readonly Material hazeMaterial;
     private readonly Texture2D hazeTexture;
     private AudioLowPassFilter exteriorFilter;
     private float exteriorMix = 1f;
-    private readonly Transform entrancePopup;
-    private readonly LivingRoomPopup entrancePlacement;
-    private readonly Text prompt;
-    private readonly Text popupTitle;
-    private readonly Transform host;
-    private readonly bool ownsHost;
-    private readonly Animator animator;
-    private readonly PartyMotion hostMotion;
-    private readonly PartyFooting hostFooting;
-    private readonly LivingRoomMixamo cast;
-    private readonly Vector3[] route;
     private readonly Vector3 boothPosition;
-    private int waypoint;
     private float opening;
     private float elapsedSinceKnock;
     private bool knocked;
     private bool doorRequested;
     private bool approachedFromInside;
 
-    public LivingRoomEntrance(Transform room, Transform booth, GameObject model,
-        RuntimeAnimatorController controller, LivingRoomMixamo cast, MeshRenderer[] windowPanes)
+    public LivingRoomEntrance(Transform room, Transform booth, MeshRenderer[] windowPanes)
     {
         this.room = room;
         playerOrigin = Camera.main != null
             ? Camera.main.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() : null;
-        if (playerOrigin != null && playerOrigin.CameraFloorOffsetObject != null)
-        {
-            playerOrigin.CameraFloorOffsetObject.transform.localRotation = Quaternion.identity;
-            playerOrigin.CameraYOffset = StandingEyeHeight;
-        }
-        this.cast = cast;
         this.windowPanes = windowPanes;
         windowSpills = System.Array.FindAll(room.GetComponentsInChildren<Light>(),
             light => light.name == "Window Light Spill");
         rig = new GameObject("Living Room Entrance");
         rig.transform.SetParent(room, false);
-        foreach (MeshFilter part in room.GetComponentsInChildren<MeshFilter>())
-        {
-            if (part.name != "mesh1702814703")
-                continue;
-            door = part.transform;
-            break;
-        }
+        door = FindDoor(room);
 
         if (door != null)
         {
@@ -130,13 +107,13 @@ internal sealed class LivingRoomEntrance
             // Same spot across the door as the model's knob, raised to a comfortable height.
             Vector3 knobWorld = door.TransformPoint(new Vector3(KnobX, KnobY, KnobZ));
             knobWorld.y = room.TransformPoint(new Vector3(0f, Floor, 0f)).y + KnobHeight;
-            var target = Child("Front Door Knob Interaction", Vector3.zero);
-            target.position = knobWorld - room.forward * 0.03f;
-            var area = target.gameObject.AddComponent<BoxCollider>();
-            area.isTrigger = true;
-            area.size = new Vector3(0.16f, 0.16f, 0.20f);
-            knockTarget = area;
-            (knob, knobRenderer, knobMaterial) = BuildKnob(knobWorld);
+            (knob, _, knobMaterial) = BuildKnob(knobWorld);
+            insideKnob = Object.Instantiate(knob, hinge, true);
+            insideKnob.name = "Interior Door Knob";
+            float depth = Vector3.Dot(hinge.position - knobWorld, room.forward);
+            insideKnob.position = knobWorld + 2f * depth * room.forward;
+            insideKnob.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            BuildTwistHint();
             knockAudio = Child("Door Latch Audio", new Vector3(DoorCenter, 0.60f, WallZ)).gameObject.AddComponent<AudioSource>();
             knockAudio.playOnAwake = false;
             knockAudio.spatialBlend = 0.85f;
@@ -147,57 +124,8 @@ internal sealed class LivingRoomEntrance
 
         (hazeMaterial, hazeTexture) = AddHaze();
         (arrowRoot, arrowMaterial, arrowTexture) = BuildArrows();
-        var billboard = new LivingRoomBillboard(rig.transform, "Entrance Instructions",
-            new Vector2(660, 240), 0.00125f, LivingRoomBillboard.Accent);
-        entrancePopup = billboard.Transform;
-        popupTitle = billboard.AddText("Heading", new Rect(26, 18, 608, 65), 42,
-            LivingRoomBillboard.Accent, FontStyle.Bold);
-        prompt = billboard.AddText("Action", new Rect(32, 88, 596, 128), 37, LivingRoomBillboard.BodyText);
-        entrancePlacement = new LivingRoomPopup(billboard.Transform, 0.46f);
-
-        host = room.Find("DJ Host");
-        ownsHost = host == null;
-        if (ownsHost)
-            host = CreateHost(room, model, false);
-
-        if (host.childCount > 0)
-        {
-            GameObject figure = host.GetChild(0).gameObject;
-            animator = figure.GetComponentInChildren<Animator>();
-            if (animator != null)
-            {
-                animator.runtimeAnimatorController = controller;
-                animator.applyRootMotion = false;
-            }
-
-            hostFooting = new PartyFooting(figure.transform, animator);
-            if (cast.Models != null && animator != null && animator.isHuman)
-                hostMotion = new PartyMotion(animator);
-        }
+        RegisterDoorArms(room.Find("Living Room Guests"));
         boothPosition = booth.position;
-        Vector3 deck = room.InverseTransformPoint(booth.position);
-        route = new[]
-        {
-            new Vector3(-1.03f, Floor, -0.72f),
-            new Vector3(-1.83f, Floor, -0.74f),
-            new Vector3(deck.x - 0.58f, Floor, -0.72f),
-            new Vector3(deck.x - 0.58f, Floor, deck.z - 0.28f)
-        };
-    }
-
-    internal static Transform CreateHost(Transform room, GameObject model, bool authoring)
-    {
-        var anchor = new GameObject("DJ Host").transform;
-        anchor.SetParent(room, false);
-        anchor.localPosition = new Vector3(-0.62f, Floor, -0.86f);
-        if (model != null)
-        {
-            GameObject figure = LivingRoomGuests.InstantiateGuestModel(model, anchor, authoring);
-            figure.transform.localPosition = Vector3.zero;
-            figure.transform.localRotation = Quaternion.identity;
-            LivingRoomGuests.FitModel(figure.transform, 1.78f / room.lossyScale.y);
-        }
-        return anchor;
     }
 
     private Transform Child(string name, Vector3 position)
@@ -220,7 +148,7 @@ internal sealed class LivingRoomEntrance
 
         approachedFromInside = local.z > WallZ;
         doorRequested = true;
-        // The latch is open, so the door swings right away; the host still comes to greet the player.
+        // Start the swing as soon as the latch releases.
         elapsedSinceKnock = 0.42f;
         knocked = true;
         knockAudio.PlayOneShot(knockClip, 0.9f);
@@ -228,29 +156,123 @@ internal sealed class LivingRoomEntrance
     }
 
     /// <summary>Handles grabbing and twisting the door handle. Returns whether a hand is near it.</summary>
-    private bool UpdateKnob(bool nearby, float dt, out bool holding)
+    // Stroke width of the knob's twist arrow (metres).
+    private const float ArrowStroke = 0.018f;
+
+    private void BuildTwistHint()
     {
+        twistMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Door Twist Arrow" };
+        twistMaterial.SetColor("_BaseColor", LivingRoomBillboard.Accent);
+        // A chunky hand-drawn style swoosh: a thick curved stroke that swells toward its end, finished with
+        // an open chevron head of the same thick, rounded stroke.
+        twistArc = TwistLine("Door Twist Arrow", ArrowStroke * 0.55f, ArrowStroke);
+        twistHead = TwistLine("Door Twist Arrow Head", ArrowStroke, ArrowStroke);
+        twistHead.positionCount = 3;
+    }
+
+    private LineRenderer TwistLine(string name, float startWidth, float endWidth)
+    {
+        var line = new GameObject(name).AddComponent<LineRenderer>();
+        line.transform.SetParent(rig.transform, false);
+        line.useWorldSpace = true;
+        line.sharedMaterial = twistMaterial;
+        line.startWidth = startWidth;
+        line.endWidth = endWidth;
+        line.numCapVertices = 8;
+        line.numCornerVertices = 8;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.enabled = false;
+        return line;
+    }
+
+    private void UpdateTwistHint(bool show, bool holding, Vector3 playerSide, Vector3 knobPoint)
+    {
+        if (twistArc == null)
+            return;
+        twistArc.enabled = twistHead.enabled = show;
+        if (!show)
+            return;
+
+        // A clockwise cue as viewed from either side of the door.
+        Vector3 across = Vector3.Cross(playerSide, Vector3.up).normalized;
+        Vector3 center = knobPoint + playerSide * 0.05f - Vector3.up * 0.05f;
+        const float radius = 0.15f;
+        float shift = holding ? -Mathf.Repeat(Time.time * 70f, 30f) : Mathf.Sin(Time.time * 3f) * 6f;
+        const int points = 20;
+        twistArc.positionCount = points;
+        Vector3 end = center;
+        Vector3 tangent = across;
+        Vector3 spoke = Vector3.up;
+        for (int p = 0; p < points; p++)
+        {
+            float angle = (shift + 150f - 105f * p / (points - 1)) * Mathf.Deg2Rad;
+            spoke = across * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle);
+            end = center + spoke * radius;
+            tangent = across * Mathf.Sin(angle) - Vector3.up * Mathf.Cos(angle);
+            twistArc.SetPosition(p, end);
+        }
+        // Open chevron: two thick strokes meeting at a point just past the end of the curve.
+        Vector3 tip = end + tangent * 0.012f;
+        twistHead.SetPosition(0, tip - tangent * 0.038f + spoke * 0.034f);
+        twistHead.SetPosition(1, tip);
+        twistHead.SetPosition(2, tip - tangent * 0.038f - spoke * 0.034f);
+    }
+
+    private void Recentre(Camera player, float dt)
+    {
+        // Just after the door unlatches, slide the player sideways onto the doorway's centre line and half a
+        // metre back from the wall, so walking forward goes cleanly through the opening.
+        if (recentre <= 0f || playerOrigin == null)
+            return;
+        recentre -= dt;
+        Vector3 head = player.transform.position;
+        Vector3 local = room.InverseTransformPoint(head);
+        if (local.z > WallZ)
+        {
+            recentre = 0f;
+            return;
+        }
+        float back = 0.45f / Mathf.Max(room.lossyScale.z, 1e-4f);
+        Vector3 goal = room.TransformPoint(new Vector3(DoorCenter, local.y, Mathf.Min(local.z, WallZ - back)));
+        Vector3 delta = goal - head;
+        delta.y = 0f;
+        delta *= 1f - Mathf.Exp(-dt * 7f);
+        var body = playerOrigin.GetComponent<CharacterController>();
+        bool wasOn = body != null && body.enabled;
+        if (body != null)
+            body.enabled = false;
+        playerOrigin.transform.position += delta;
+        if (body != null)
+            body.enabled = wasOn;
+    }
+
+    private bool UpdateKnob(bool nearby, bool outside, float dt, out bool holding)
+    {
+        Transform handle = outside ? knob : insideKnob;
+        Vector3 playerSide = outside ? -hinge.forward : hinge.forward;
         bool inReach = false;
         for (int i = 0; i < 2; i++)
         {
             bool tracked = LivingRoomInput.IsTracked(i);
-            float squeeze = tracked ? LivingRoomInput.Squeeze(i) : 0f;
+            // The knob is grabbed with the grip only; the trigger does nothing here.
+            float squeeze = tracked ? LivingRoomInput.Grip(i) : 0f;
             bool pressed = squeeze >= (squeezeHeld[i] ? 0.30f : 0.55f);
             bool started = pressed && !squeezeHeld[i];
             squeezeHeld[i] = pressed;
 
             if (knobHand == i)
             {
-                if (!pressed || !knockTarget.enabled)
+                if (!pressed || !HandleAvailable)
                 {
                     knobHand = -1;
                     continue;
                 }
                 // Twist = how far the controller has rolled around the handle's axis since the grab.
                 Transform controller = LivingRoomInput.Controller(i);
-                Vector3 axis = room.forward;
+                // Measure the twist in the same direction as the arrow.
+                Vector3 axis = playerSide;
                 Vector3 up = Vector3.ProjectOnPlane(controller.up, axis);
-                float twist = Mathf.Abs(Vector3.SignedAngle(knobGrabUp, up, axis));
+                float twist = Mathf.Max(0f, Vector3.SignedAngle(knobGrabUp, up, axis));
                 knobHeldFor += dt;
                 float previous = knobTurn;
                 knobTurn = Mathf.Min(Mathf.Max(twist, knobHeldFor * HoldTurnSpeed), 75f);
@@ -260,16 +282,17 @@ internal sealed class LivingRoomEntrance
                 {
                     LivingRoomInput.Haptic(i, 0.6f, 0.12f);
                     knobHand = -1;
+                    recentre = outside ? 0.8f : 0f;
                 }
                 continue;
             }
-            if (!nearby || !tracked || !knockTarget.enabled)
+            if (!nearby || !tracked || !HandleAvailable)
                 continue;
 
             Vector3 palm = LivingRoomInput.Palm(i);
             Vector3 tip = LivingRoomInput.Fingertip(i);
-            float gap = Mathf.Min(Vector3.Distance(knockTarget.ClosestPoint(palm), palm),
-                Vector3.Distance(knockTarget.ClosestPoint(tip), tip));
+            float gap = Mathf.Min(Vector3.Distance(handle.position, palm),
+                Vector3.Distance(handle.position, tip));
             bool touches = gap <= KnobReach;
             inReach |= touches;
             if (touches && started && knobHand < 0)
@@ -277,18 +300,26 @@ internal sealed class LivingRoomEntrance
                 knobHand = i;
                 knobHeldFor = 0f;
                 knobGrabUp = Vector3.ProjectOnPlane(LivingRoomInput.Controller(i).up, room.forward);
-                LivingRoomInput.Haptic(i, 0.3f, 0.05f);
+                // A firm click as the hand snaps onto the knob.
+                LivingRoomInput.Haptic(i, 0.55f, 0.09f);
             }
         }
         holding = knobHand >= 0;
+        // The drawn hand sits on the knob while it is held.
+        for (int i = 0; i < 2; i++)
+            LivingRoomInput.Hands?.Snap(i, knobHand == i ? handle.position + playerSide * 0.045f : null);
+        UpdateTwistHint(HandleAvailable && (outside || nearby), holding, playerSide, handle.position);
         if (!holding)
             knobTurn = Mathf.MoveTowards(knobTurn, 0f, dt * 220f);
         if (knob != null)
         {
-            knob.localRotation = Quaternion.AngleAxis(-knobTurn, Vector3.forward);
+            // Rotate the grip bar in the direction shown on the current face.
+            float rotation = outside ? -knobTurn : knobTurn;
+            knob.localRotation = Quaternion.AngleAxis(rotation, Vector3.forward);
+            insideKnob.localRotation = knob.localRotation * Quaternion.Euler(0f, 180f, 0f);
             // The knob pulses gently whenever the player is at the door (the prompt calls it "glowing"),
             // and brightens once a hand is close enough to grab it.
-            float idlePulse = nearby && knockTarget.enabled
+            float idlePulse = nearby && HandleAvailable
                 ? 0.18f + 0.14f * Mathf.Sin(Time.time * 4f) : 0f;
             Color glow = new Color(1f, 0.82f, 0.5f) * (holding ? 0.6f : inReach ? 0.45f : idlePulse);
             knobMaterial.SetColor("_EmissionColor", glow);
@@ -344,36 +375,20 @@ internal sealed class LivingRoomEntrance
         return (target.ClosestPoint(position) - position).sqrMagnitude <= 0.12f * 0.12f;
     }
 
-    private void UpdateEyeHeight(Camera player, float dt)
+    internal static Transform FindDoor(Transform room)
     {
-        if (playerOrigin == null || playerOrigin.CameraFloorOffsetObject == null)
-            return;
+        foreach (MeshFilter part in room.GetComponentsInChildren<MeshFilter>(true))
+            if (part.name == "mesh1702814703")
+                return part.transform;
+        return null;
+    }
 
-        // Put the player's eyes at StandingEyeHeight above the floor whatever the headset's tracking
-        // space reports: measure the tracked head height once it has settled, and again whenever the
-        // player presses Y (left controller) to re-centre their height.
-        bool floorMode = playerOrigin.CurrentTrackingOriginMode == TrackingOriginModeFlags.Floor;
-        bool headTracked = InputDevices.GetDeviceAtXRNode(XRNode.Head)
-            .TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked;
-        headTrackedFor = headTracked ? headTrackedFor + dt : 0f;
-        float trackedHeight = player.transform.localPosition.y;
-        if ((!floorTrackingOffset.HasValue && headTrackedFor > 1f)
-            || (headTracked && LivingRoomInput.PressedThisFrame(0, "secondaryButton")))
-            floorTrackingOffset = StandingEyeHeight - trackedHeight;
-
-        float offsetY = floorTrackingOffset ?? (floorMode ? 0f : StandingEyeHeight);
-        // The avatar re-applies the camera offset every frame from CameraYOffset (minus its 1.65 m
-        // reference in floor mode), so store the same answer there and the two never fight.
-        float cameraYOffset = floorMode ? offsetY + StandingEyeHeight : offsetY;
-        if (!Mathf.Approximately(playerOrigin.CameraYOffset, cameraYOffset))
-            playerOrigin.CameraYOffset = cameraYOffset;
-        Transform offset = playerOrigin.CameraFloorOffsetObject.transform;
-        Vector3 position = offset.localPosition;
-        if (!Mathf.Approximately(position.y, offsetY))
-        {
-            position.y = offsetY;
-            offset.localPosition = position;
-        }
+    private static float GapToLeaf(Vector3 player, float fraction)
+    {
+        Vector3 edge = Quaternion.Euler(0f, 96f * Mathf.SmoothStep(0f, 1f, fraction), 0f)
+            * (Vector3.left * (2f * (DoorRight - DoorCenter)));
+        Vector3 offset = new Vector3(player.x - DoorRight, 0f, player.z - WallZ);
+        return (offset - edge * Mathf.Clamp01(Vector3.Dot(offset, edge) / edge.sqrMagnitude)).magnitude;
     }
 
     private static bool NearDoor(Vector3 player)
@@ -408,13 +423,11 @@ internal sealed class LivingRoomEntrance
         if (player == null)
             return;
 
-        UpdateEyeHeight(player, dt);
-
         Vector3 local = room.InverseTransformPoint(player.transform.position);
-        AlignSpawn(player, local);
         UpdateExteriorAudio(player, local, dt);
         bool nearby = NearDoor(local);
-        bool handleInReach = UpdateKnob(nearby, dt, out bool holdingKnob);
+        UpdateKnob(nearby, local.z < WallZ, dt, out _);
+        Recentre(player, dt);
         if (doorRequested)
             elapsedSinceKnock += dt;
 
@@ -425,68 +438,90 @@ internal sealed class LivingRoomEntrance
         if (doorRequested && crossed && !inSwing)
             doorRequested = false;
         float target = doorRequested && elapsedSinceKnock >= 0.42f ? 1f : 0f;
-        bool waitingForClearance = target > opening && inSwing && local.z > WallZ;
-        if (!waitingForClearance && (target > opening || !inSwing))
-            opening = Mathf.MoveTowards(opening, target, dt * 1.45f);
+        float nextOpening = Mathf.MoveTowards(opening, target, dt * 1.45f);
+        if (nextOpening > opening)
+        {
+            // Let the door start swinging as soon as it unlatches. Pause only if the
+            // next angle would bring the panel into the player, then resume as they move.
+            float clearance = 0.22f / Mathf.Max(room.lossyScale.x, 0.001f);
+            float gap = GapToLeaf(local, nextOpening);
+            if (gap >= clearance || gap >= GapToLeaf(local, opening))
+                opening = nextOpening;
+        }
+        else if (!inSwing)
+            opening = nextOpening;
         hinge.localRotation = Quaternion.Euler(0f, 96f * Mathf.SmoothStep(0f, 1f, opening), 0f);
-        knockTarget.enabled = !doorRequested && opening < 0.05f;
 
         bool entered = local.z > -1.29f;
-        bool approaching = !entered && local.z > -5f && Mathf.Abs(local.x - DoorCenter) < 2f;
-        // Once the player has made it to the decks, the booth's own panel takes over.
-        Vector3 toBooth = player.transform.position - boothPosition;
+        // The arrows lead all the way onto the pink stand circle; once the player is standing on it (or right
+        // at the decks when there is no circle) the booth's own panel takes over.
+        Vector3 toBooth = player.transform.position - (LivingRoomDJChallenge.StandSpot ?? boothPosition);
         toBooth.y = 0f;
-        reachedBooth |= entered && toBooth.sqrMagnitude < 1.6f * 1.6f;
+        float arrivedWithin = LivingRoomDJChallenge.StandSpot.HasValue ? 0.40f : 1.0f;
+        reachedBooth |= entered && toBooth.sqrMagnitude < arrivedWithin * arrivedWithin;
         bool guiding = knocked && entered && !reachedBooth;
-        bool atBooth = false;
         UpdateArrows(guiding, player, dt);
-        (string title, string message) = guiding
-            ? ("MAKE YOUR WAY TO THE DJ BOOTH", "Follow the pink arrows on the floor.")
-            : waitingForClearance ? ("OPENING THE DOOR", "Step back to clear the doorway.")
-            : doorRequested && opening < 0.85f ? ("DOOR UNLATCHED", "The door is swinging open.")
-            : opening >= 0.85f ? ("COME ON IN", "Walk through the open door.")
-            : local.z < WallZ - 0.85f ? ("FRONT DOOR", "Walk up to the door with the left stick.")
-            : holdingKnob ? ("TURNING THE HANDLE", "Keep holding. Twist your wrist to open faster.")
-            : handleInReach ? ("GRAB THE HANDLE", "Squeeze grip or trigger on the knob and hold.")
-            : ("OPEN THE DOOR", "Reach for the glowing knob.\nSqueeze and hold it to open.");
-        // The door help stays up right at the door, where it is needed most; the popup itself shrinks
-        // and moves closer when the door leaves little room in front of the player.
-        bool showDoor = approaching || (nearby && opening < 0.85f);
-        bool show = guiding || atBooth || showDoor;
-        if (show)
-        {
-            popupTitle.text = title;
-            prompt.text = message;
-        }
-        entrancePlacement.Update(show, title + message, player, dt);
+    }
 
-        bool walking = false;
-        Vector3 facing = local - host.localPosition;
-        if (knocked && !entered && waypoint == 0)
+    private void RegisterDoorArms(Transform group)
+    {
+        if (group == null)
+            return;
+        foreach (Animator rigAnimator in group.GetComponentsInChildren<Animator>())
         {
-            Vector3 doorSide = new Vector3(-0.79f, Floor, -1.03f);
-            walking = MoveHost(doorSide, local, dt * 0.50f);
+            if (!rigAnimator.isHuman)
+                continue;
+            Register(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
+            Register(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand);
+
+            void Register(HumanBodyBones upper, HumanBodyBones elbow, HumanBodyBones wrist)
+            {
+                var arm = rigAnimator.GetBoneTransform(upper);
+                var forearm = rigAnimator.GetBoneTransform(elbow);
+                var hand = rigAnimator.GetBoneTransform(wrist);
+                if (arm != null && forearm != null && hand != null)
+                    doorArms.Add((arm, forearm, hand));
+            }
         }
-        if (knocked && entered && waypoint < route.Length
-            && Vector2.Distance(new Vector2(local.x, local.z), new Vector2(host.localPosition.x, host.localPosition.z)) < 1.45f)
+    }
+
+    internal void RestoreDoorPose()
+    {
+        foreach (var pose in doorPose)
+            pose.bone.localRotation = pose.rest;
+        doorPose.Clear();
+    }
+
+    internal void KeepArmsClearOfDoor()
+    {
+        if (doorLeaf == null || opening <= 0f)
+            return;
+        // Work in door space so the contact test follows the moving panel even before
+        // Unity syncs physics. Keep the fingers and forearm on the shoulder's side.
+        Transform panel = doorLeaf.transform;
+        Vector3 half = doorLeaf.size * 0.5f;
+        Vector3 normal = panel.forward;
+        float thickness = panel.TransformVector(Vector3.forward * half.z).magnitude;
+        foreach (var arm in doorArms)
         {
-            Vector3 next = route[waypoint];
-            facing = next - host.localPosition;
-            walking = MoveHost(next, local, dt * 0.62f);
-            if ((next - host.localPosition).sqrMagnitude < 0.0025f)
-                waypoint++;
+            Vector3 shoulder = arm.upper.position;
+            Vector3 local = panel.InverseTransformPoint(shoulder) - doorLeaf.center;
+            Vector3 closest = doorLeaf.center + Vector3.Min(half, Vector3.Max(-half, local));
+            float reach = Vector3.Distance(shoulder, arm.elbow.position) + Vector3.Distance(arm.elbow.position, arm.wrist.position) + 0.20f;
+            if ((panel.TransformPoint(closest) - shoulder).sqrMagnitude > reach * reach)
+                continue;
+            Vector3 outward = local.z >= 0f ? normal : -normal;
+            Vector3 face = panel.TransformPoint(doorLeaf.center) + outward * thickness;
+            if (Vector3.Dot(arm.wrist.position - face, outward) >= 0.20f &&
+                Vector3.Dot(arm.elbow.position - face, outward) >= 0.065f)
+                continue;
+            doorPose.Add((arm.upper, arm.upper.localRotation));
+            doorPose.Add((arm.elbow, arm.elbow.localRotation));
+            arm.upper.rotation = Quaternion.FromToRotation(arm.elbow.position - shoulder,
+                Vector3.down + outward * 0.65f) * arm.upper.rotation;
+            arm.elbow.rotation = Quaternion.FromToRotation(arm.wrist.position - arm.elbow.position,
+                Vector3.down + outward) * arm.elbow.rotation;
         }
-        facing.y = 0f;
-        if (facing.sqrMagnitude > 0.0025f)
-            host.localRotation = Quaternion.RotateTowards(host.localRotation, Quaternion.LookRotation(facing), dt * 240f);
-        if (hostMotion != null)
-        {
-            hostMotion.Set(walking ? cast.Walk : cast.Talk(0));
-            hostMotion.Update(dt);
-            hostFooting.Apply();
-        }
-        else if (animator != null && animator.runtimeAnimatorController != null)
-            animator.SetFloat("Speed", walking ? 1f : 0f);
     }
 
     private Color WindowColor(Transform window, LivingRoomPartyLighting partyLighting)
@@ -494,17 +529,6 @@ internal sealed class LivingRoomEntrance
         // The front wall occupies the first quarter of the LED loop.
         float x = room.InverseTransformPoint(window.position).x;
         return partyLighting.Palette(0.25f * Mathf.InverseLerp(-3.375f, 0.650f, x));
-    }
-
-    private bool MoveHost(Vector3 destination, Vector3 player, float distance)
-    {
-        Vector3 current = host.localPosition;
-        Vector3 next = Vector3.MoveTowards(current, destination, distance);
-        if (LivingRoomGuests.EntersPlayerSpace(current, next, player))
-            return false;
-
-        host.localPosition = next;
-        return (next - current).sqrMagnitude > 0.000001f;
     }
 
     private void UpdateExteriorAudio(Camera player, Vector3 local, float dt)
@@ -638,6 +662,11 @@ internal sealed class LivingRoomEntrance
                 arrowCorners.AddRange(arrowPath.corners);
             else
                 arrowCorners.AddRange(new[] { feet, end });
+            // The walkable area can stop short of the stand circle (the table edge); finish the trail on it.
+            Vector3 last = arrowCorners[arrowCorners.Count - 1];
+            last.y = end.y;
+            if ((last - end).sqrMagnitude > 0.05f * 0.05f)
+                arrowCorners.Add(end);
         }
 
         // Lay chevrons along the path, starting a little ahead of the player; a pulse runs toward the booth.
@@ -666,24 +695,6 @@ internal sealed class LivingRoomEntrance
         Color color = LivingRoomBillboard.Accent;
         color.a = 0.55f + 0.35f * Mathf.Sin(wave * Mathf.PI * 2f);
         arrowMaterial.SetColor("_BaseColor", color);
-    }
-
-    private void AlignSpawn(Camera player, Vector3 local)
-    {
-        // Turn the player to face the front door once the headset reports where they are looking.
-        if (spawnAligned || playerOrigin == null)
-            return;
-        if (Time.timeSinceLevelLoad < 0.4f)
-            return;
-        spawnAligned = true;
-        if (local.z > WallZ)
-            return;
-        Vector3 toDoor = room.TransformPoint(new Vector3(DoorCenter, local.y, WallZ)) - player.transform.position;
-        Vector3 looking = player.transform.forward;
-        toDoor.y = looking.y = 0f;
-        if (toDoor.sqrMagnitude < 0.01f || looking.sqrMagnitude < 0.01f)
-            return;
-        playerOrigin.RotateAroundCameraUsingOriginUp(Vector3.SignedAngle(looking, toDoor, Vector3.up));
     }
 
     private static AudioClip MakeLatch()
@@ -754,14 +765,13 @@ internal sealed class LivingRoomEntrance
         return (material, texture);
     }
 
-    public void Dispose()
+    public void Dispose(bool restoreRoom)
     {
-        hostMotion?.Dispose();
         Object.Destroy(exteriorFilter);
         Object.Destroy(knockClip);
         Object.Destroy(hazeMaterial);
         Object.Destroy(hazeTexture);
-        if (door != null)
+        if (restoreRoom && door != null)
         {
             door.SetParent(originalDoorParent, false);
             door.localPosition = originalDoorPosition;
@@ -769,6 +779,9 @@ internal sealed class LivingRoomEntrance
             Object.Destroy(doorLeaf);
         }
         if (knobMaterial != null) Object.Destroy(knobMaterial);
+        if (twistMaterial != null) Object.Destroy(twistMaterial);
+        for (int i = 0; i < 2; i++)
+            LivingRoomInput.Hands?.Snap(i, null);
         if (doorFilter != null && trimmedDoorMesh != null)
         {
             doorFilter.sharedMesh = originalDoorMesh;
@@ -778,6 +791,5 @@ internal sealed class LivingRoomEntrance
         if (arrowMaterial != null) Object.Destroy(arrowMaterial);
         if (arrowTexture != null) Object.Destroy(arrowTexture);
         Object.Destroy(rig);
-        if (ownsHost) Object.Destroy(host.gameObject);
     }
 }
