@@ -106,6 +106,39 @@ public class CampusProgress : MonoBehaviour
     [Tooltip("How long each lamp or patch of mist takes to finish changing once the wave reaches it.")]
     public float elementFade = 1.5f;
 
+    [Header("Sweeping sparkles (optional)")]
+    [Tooltip("A Particle System (the regular kind, not VFX Graph) that sweeps out over the campus with the spread. " +
+             "Put it in the scene (it can start switched off). The script moves it to the start point, " +
+             "makes it emit from a growing ring, and stops it when the wave has passed. Keep its scale at 1.")]
+    public ParticleSystem sweepEffect;
+    [Tooltip("How thick the glowing front is, in metres.")]
+    public float sweepBandWidth = 3f;
+    [Tooltip("Particles per second for each metre of ring radius. Bigger rings need more.")]
+    public float sweepRatePerMetre = 12f;
+    [Tooltip("Never emit more than this many per second. Keeps it cheap on Quest.")]
+    public float sweepMaxRate = 250f;
+    [Tooltip("Lift the ring this far above the start point's height.")]
+    public float sweepHeightOffset = 0.1f;
+    [Tooltip("How far out (metres from the start point) the sweep should reach. " +
+             "0 = only as far as the farthest lamp, mist patch or stage object. Set it to cover the whole campus.")]
+    public float sweepMaxRadius = 0f;
+    [Tooltip("Shifts the sparkles in time against the lamps and mist, in seconds. 0 = the leading edge of the sparkles reaches " +
+             "each lamp as it starts to change. Positive = the sparkles arrive later; negative = earlier.")]
+    public float sweepOffsetSeconds = 0f;
+
+    [Header("Fog wave (optional)")]
+    [Tooltip("Particle systems with a WaveRingEmitter on them. Each rolls out from the start point with the sparkles, " +
+             "for example a bank of soft mist, tinted with the new stage's mist colour.")]
+    public WaveRingEmitter[] waveRings;
+    [Tooltip("Optional. The layers that count as ground (floor colliders only, not roofs, trees or walls). " +
+             "When set, every sparkle is placed on the real ground where it appears, so the sweep follows hills and steps. " +
+             "Leave on Nothing for a flat ring at the start point's height.")]
+    public LayerMask sweepGroundLayers = 0;
+    [Tooltip("How far above the start point's height to look for ground. Raise it if the campus has hills higher than this.")]
+    public float sweepGroundSearchUp = 8f;
+    [Tooltip("How far below the start point's height to look for ground.")]
+    public float sweepGroundSearchDown = 40f;
+
     [Header("Timing")]
     [Tooltip("Wait after arriving so the fade-in and the portal closing finish first.")]
     public float startDelay = 1.5f;
@@ -241,6 +274,7 @@ public class CampusProgress : MonoBehaviour
                 int previous = _shownStage;
                 _debugApplied = s;
                 StopAllCoroutines();
+                StopSweep(true); StopWaves(true);
                 _transitioning = false;
 
                 if (playBlendOnDebugChange && previous != s)
@@ -273,6 +307,7 @@ public class CampusProgress : MonoBehaviour
         int from = Mathf.Max(0, s - 1);
 
         StopAllCoroutines();
+        StopSweep(true); StopWaves(true);
         _transitioning = false;
         _debugApplied = debugStage >= 0 ? s : -2;
 
@@ -302,19 +337,172 @@ public class CampusProgress : MonoBehaviour
         float wave = revealSpeed > 0f ? _maxDist / revealSpeed + elementFade : 0f;
         float duration = Mathf.Max(transitionDuration, wave);
 
+        // Keep the blend running until the sweep has reached the edge of the campus.
+        if (sweepEffect != null && revealSpeed > 0f)
+            duration = Mathf.Max(duration, (SweepReach() + sweepBandWidth) / revealSpeed + Mathf.Max(0f, sweepOffsetSeconds));
+
+        // Keep the blend running until each fog wave ring has reached the edge too.
+        if (waveRings != null && revealSpeed > 0f)
+            foreach (var ring in waveRings)
+                if (ring != null) duration = Mathf.Max(duration, ring.EndTime(revealSpeed, SweepReach()));
+
+        StartSweep();
+        StartWaves(b);
+
         for (float e = 0f; e < duration; e += Time.deltaTime)
         {
             float g = Mathf.SmoothStep(0f, 1f, e / Mathf.Max(transitionDuration, 0.01f));
             Apply(a, b, g, e);
             ActivateReachedObjects(from, to, e);
+            UpdateSweep(e);
+            UpdateWaves(e);
             yield return null;
         }
 
+        StopSweep(false);
+        StopWaves(false);
         Apply(b, b, 0f, 0f);
         SetStageObjects(to);
         DynamicGI.UpdateEnvironment(); // refresh ambient/reflections once at the end
         if (saveProgress) GameState.AppliedStage = to;
         _transitioning = false;
+    }
+
+    // ---------------------------------------------------------------- sweeping sparkles
+
+    bool _sweeping;
+    float _sweepCarry; // fractions of a sparkle carried over to the next frame
+
+    // Sets up the particle system to emit from a flat ring that grows outward from the start point.
+    void StartSweep()
+    {
+        if (sweepEffect == null || revealSpeed <= 0f) return;
+
+        var t = sweepEffect.transform;
+        t.SetPositionAndRotation(
+            new Vector3(_origin.x, _origin.y + sweepHeightOffset, _origin.z), Quaternion.identity);
+
+        sweepEffect.gameObject.SetActive(true);
+        sweepEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = sweepEffect.main;
+        main.loop = true;                                       // otherwise emission stops after its Duration
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var shape = sweepEffect.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.arc = 360f;
+        shape.rotation = new Vector3(-90f, 0f, 0f);             // lay the ring flat on the ground
+        shape.radius = 0.01f;
+
+        var emission = sweepEffect.emission;
+        emission.enabled = true;
+        emission.rateOverTime = 0f;
+
+        _sweepCarry = 0f;
+        _sweeping = true;
+        sweepEffect.Play(true);
+    }
+
+    // Grows the ring with the same speed and clock as the lamps and mist, so the sparkles ride the front of the wave.
+    void UpdateSweep(float elapsed)
+    {
+        if (!_sweeping || sweepEffect == null) return;
+
+        float radius = (elapsed - sweepOffsetSeconds) * revealSpeed;
+        if (radius <= 0f) return; // the sparkles haven't started yet (positive offset)
+        radius = Mathf.Max(0.01f, radius);
+
+        var shape = sweepEffect.shape;
+        shape.radius = radius;
+        // Thickness is a fraction of the radius, so this keeps the band about sweepBandWidth metres wide.
+        shape.radiusThickness = Mathf.Clamp01(sweepBandWidth / radius);
+
+        float rate = Mathf.Min(radius * sweepRatePerMetre, sweepMaxRate);
+        var emission = sweepEffect.emission;
+
+        if (sweepGroundLayers.value != 0)
+        {
+            // Ground mode: the system doesn't emit by itself, each sparkle is placed on the real ground.
+            emission.rateOverTime = 0f;
+            EmitOnGround(radius, rate);
+        }
+        else
+        {
+            // Flat mode: emit from a flat ring at the start point's height.
+            emission.rateOverTime = rate;
+        }
+
+        // Once the front has reached the edge of the sweep, stop making new sparkles.
+        if (radius > SweepReach() + sweepBandWidth) StopSweep(false);
+    }
+
+    // ---------------------------------------------------------------- fog wave rings
+
+    void StartWaves(EnvironmentStage to)
+    {
+        if (waveRings == null || revealSpeed <= 0f) return;
+        foreach (var ring in waveRings)
+            if (ring != null) ring.Begin(_origin, revealSpeed, SweepReach(), to.mistColor);
+    }
+
+    void UpdateWaves(float elapsed)
+    {
+        if (waveRings == null) return;
+        foreach (var ring in waveRings)
+            if (ring != null) ring.Tick(elapsed);
+    }
+
+    void StopWaves(bool clear)
+    {
+        if (waveRings == null) return;
+        foreach (var ring in waveRings)
+            if (ring != null) ring.End(clear);
+    }
+
+    // How far the sweep travels: the setting if you gave one, otherwise as far as the farthest lamp, mist patch or object.
+    float SweepReach() => sweepMaxRadius > 0f ? sweepMaxRadius : _maxDist;
+
+    // Spawns this frame's sparkles inside the glowing band, each one standing on the ground below its spot.
+    void EmitOnGround(float radius, float rate)
+    {
+        _sweepCarry += rate * Time.deltaTime;
+        int whole = Mathf.FloorToInt(_sweepCarry);
+        _sweepCarry -= whole;
+        int count = Mathf.Min(whole, 150); // a slow frame can't cause a spike of raycasts
+
+        float inner = Mathf.Max(0f, radius - sweepBandWidth);
+        var emitParams = new ParticleSystem.EmitParams();
+
+        for (int i = 0; i < count; i++)
+        {
+            float angle = UnityEngine.Random.value * Mathf.PI * 2f;
+            float distance = Mathf.Lerp(inner, radius, UnityEngine.Random.value);
+
+            Vector3 from = new Vector3(
+                _origin.x + Mathf.Cos(angle) * distance,
+                _origin.y + sweepGroundSearchUp,
+                _origin.z + Mathf.Sin(angle) * distance);
+
+            if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit,
+                    sweepGroundSearchUp + sweepGroundSearchDown, sweepGroundLayers, QueryTriggerInteraction.Ignore))
+                continue; // no ground here (past the edge of the campus), so no sparkle
+
+            emitParams.position = hit.point + Vector3.up * sweepHeightOffset;
+            sweepEffect.Emit(emitParams, 1);
+        }
+    }
+
+    // Stops new sparkles. The ones already in the air fade out naturally, unless clear is true.
+    void StopSweep(bool clear)
+    {
+        if (sweepEffect == null || (!_sweeping && !clear)) return;
+        _sweeping = false;
+        sweepEffect.Stop(true, clear
+            ? ParticleSystemStopBehavior.StopEmittingAndClear
+            : ParticleSystemStopBehavior.StopEmitting);
     }
 
     // ---------------------------------------------------------------- setup

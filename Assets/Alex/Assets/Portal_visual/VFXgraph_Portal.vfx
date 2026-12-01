@@ -122,10 +122,10 @@ MonoBehaviour:
   categories: []
   uiBounds:
     serializedVersion: 2
-    x: 680
-    y: -520
-    width: 2201
-    height: 1348
+    x: 679
+    y: -521
+    width: 2203
+    height: 1371
 --- !u!114 &114350483966674976
 MonoBehaviour:
   m_ObjectHideFlags: 1
