@@ -29,7 +29,7 @@ namespace Afterglow.SimpleTutorial.Editor
         const string Output = "Assets/Ming/Generated/Simple Tutorial/";
         const string PrefabPath = Output + "Afterglow Simple Tutorial.prefab";
         const string RootName = "Afterglow Simple Tutorial";
-        static readonly Color Background = new Color32(25,24,32,255), Orange = new Color32(255,122,0,255), Hover = new Color32(255,240,182,255), Pressed = new Color32(255,177,0,255), Ink = new Color32(32,27,25,255), Title = new Color32(246,238,228,255), Body = new Color32(224,217,208,255), Hint = new Color32(185,180,175,255);
+        static readonly Color Background = new Color32(25,24,32,255), Orange = new Color32(255,194,130,255), Hover = new Color32(255,232,191,255), Pressed = new Color32(255,194,130,255), Ink = new Color32(32,27,25,255), Title = new Color32(246,238,228,255), Body = new Color32(224,217,208,255), Hint = new Color32(185,180,175,255);
         static readonly string[] ArtNames = {"LookAround", "Move", "Turn", "Select", "GrabRelease"};
         static readonly string[] Titles = {"Look Around", "Move", "Turn", "Select", "Grab & Release"};
         static readonly string[] Main = {"Turn your head to look around.", "Use the left thumbstick to move.", "Use the right thumbstick to turn.", "Point at a button or object with your controller.", "Hold the grip button to grab an object."};
@@ -250,7 +250,18 @@ namespace Afterglow.SimpleTutorial.Editor
             return null;
         }
         static Color Accent(Color color)
-        {Color32 c=color; if(c.r>=145 && c.r-c.g>=17 && c.g-c.b>=13 && c.r-c.b>=38){float f=Mathf.Clamp(c.r/197f,.50f,1.15f);return new Color(Mathf.Clamp01(Orange.r*f),Mathf.Clamp01(Orange.g*f),0,color.a);}return color;}
+        {
+            Color32 c = color;
+            string key = $"{c.r:X2}{c.g:X2}{c.b:X2}";
+            switch (key)
+            {
+                case "EACB97": case "EAD5B4": case "FF8C00": case "FF8B00": case "FF8D00": case "FFE8BF":
+                    return new Color(255/255f,232/255f,191/255f,color.a);
+                case "DAB483": case "BF9763": case "987348": case "C5A079": case "FF7A00": case "FF8700": case "FF8600": case "FF8800": case "F77600": case "F77500": case "F77700": case "C55E00": case "C45E00": case "C65E00": case "FFC282":
+                    return new Color(255/255f,194/255f,130/255f,color.a);
+                default: return color;
+            }
+        }
         static Color Parse(string color){return ColorUtility.TryParseHtmlString(color,out var c)?Accent(c):Color.white;}
         static void Render(RectTransform frame,Drawing d,TMP_FontAsset font)
         {foreach(var p in d.parts) AddPart(frame,p);if(d.labels!=null)foreach(var l in d.labels)Label(frame,l.name,l.text,font,l.size*frame.sizeDelta.y,Parse(l.color),l.y,l.width*frame.sizeDelta.x,l.height*frame.sizeDelta.y,false,l.x);}
