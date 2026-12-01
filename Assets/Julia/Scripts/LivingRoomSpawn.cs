@@ -12,6 +12,7 @@ internal sealed class LivingRoomSpawn : MonoBehaviour
 {
     [SerializeField] private Transform room;
     [SerializeField] private float eyeHeight = 1.71f;
+    [SerializeField] private bool heightOnly;
     private XROrigin rig;
     private bool initialPoseSet;
     private bool trackedHeadingSet;
@@ -65,10 +66,10 @@ internal sealed class LivingRoomSpawn : MonoBehaviour
     [BeforeRenderOrder(1000)]
     private void ApplyHeight()
     {
-        if (!hasReference || room == null || rig == null || rig.CameraFloorOffsetObject == null)
+        if (!hasReference || (!heightOnly && room == null) || rig == null || rig.CameraFloorOffsetObject == null)
             return;
         Transform space = rig.CameraFloorOffsetObject.transform;
-        float floorY = room.TransformPoint(new Vector3(0f, -0.475f, 0f)).y;
+        float floorY = heightOnly ? rig.Origin.transform.position.y : room.TransformPoint(new Vector3(0f, -0.475f, 0f)).y;
         float correction = floorY + eyeHeight - referenceHeadY - space.position.y;
         if (Mathf.Abs(correction) > 0.0001f)
             space.position += Vector3.up * correction;
@@ -76,7 +77,7 @@ internal sealed class LivingRoomSpawn : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (rig == null || room == null || rig.Camera == null || rig.CameraFloorOffsetObject == null)
+        if (rig == null || (!heightOnly && room == null) || rig.Camera == null || rig.CameraFloorOffsetObject == null)
             return;
 
         var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
@@ -103,6 +104,11 @@ internal sealed class LivingRoomSpawn : MonoBehaviour
             hasReference = true;
         }
         ApplyHeight();
+        if (heightOnly)
+        {
+            calibrated = ready;
+            return;
+        }
         if (initialPoseSet && !manual && !(ready && !calibrated))
             return;
 

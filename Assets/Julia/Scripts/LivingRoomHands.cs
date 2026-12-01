@@ -73,7 +73,7 @@ internal sealed class LivingRoomHands
     private bool visible = true;
     private readonly Material skin;
 
-    internal LivingRoomHands(GameObject leftModel, GameObject rightModel)
+    internal LivingRoomHands(GameObject leftModel, GameObject rightModel, Transform leftController = null, Transform rightController = null)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         skin = new Material(shader) { name = "Player Hand Skin", color = new Color(0.86f, 0.66f, 0.55f) };
@@ -81,7 +81,7 @@ internal sealed class LivingRoomHands
         for (int side = 0; side < 2; side++)
         {
             GameObject model = side == 0 ? leftModel : rightModel;
-            Transform controller = LivingRoomInput.Controller(side);
+            Transform controller = (side == 0 ? leftController : rightController) ?? LivingRoomInput.Controller(side);
             if (model == null || controller == null)
                 continue;
             hands[side] = Build(model, controller, side);
@@ -257,6 +257,35 @@ internal sealed class LivingRoomHands
         return true;
     }
 
+    internal bool TryGetFreeRightPalm(out Vector3 center, out Vector3 inward, out Vector3 forward)
+    {
+        Hand hand = hands[1];
+        center = inward = forward = default;
+        if (hand?.palm == null || !hand.root.activeInHierarchy)
+            return false;
+        // Measure the tracked pose before the visual contact correction, so pulling away still releases.
+        Vector3 rest = hand.root.transform.parent.TransformPoint(hand.restLocal);
+        center = hand.palm.position + rest - hand.root.transform.position;
+        inward = -hand.palm.up;
+        forward = hand.palm.forward;
+        return true;
+    }
+
+    private Vector3 claspOffset;
+
+    internal void AlignRightPalm(Vector3? contact, float dt)
+    {
+        Hand hand = hands[1];
+        if (hand?.palm == null || !hand.root.activeInHierarchy)
+        {
+            claspOffset = Vector3.zero;
+            return;
+        }
+        Vector3 desired = contact.HasValue ? Vector3.ClampMagnitude(contact.Value - hand.palm.position, 0.02f) : Vector3.zero;
+        claspOffset = Vector3.Lerp(claspOffset, desired, 1f - Mathf.Exp(-dt * 12f));
+        hand.root.transform.position += claspOffset;
+    }
+
     internal bool TryGetPalm(int side, out Vector3 palm)
     {
         Hand hand = side is 0 or 1 ? hands[side] : null;
@@ -368,7 +397,7 @@ internal sealed class LivingRoomHands
         return hand;
     }
 
-    internal void Update(float dt)
+    internal void Update(float dt, bool claspRightHand = false)
     {
         for (int side = 0; side < 2; side++)
         {
@@ -396,6 +425,12 @@ internal sealed class LivingRoomHands
             float thumb = LivingRoomInput.ThumbResting(side) ? Mathf.Lerp(0.55f, 0.9f, grip)
                 : Mathf.Lerp(0f, 0.25f, grip);
             bool onKnob = snaps[side].HasValue;
+            if (side == 1 && claspRightHand)
+            {
+                index = 0.40f;
+                others = 0.52f;
+                thumb = 0.27f;
+            }
             if (onKnob)
             {
                 index = 0.62f;

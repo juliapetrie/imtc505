@@ -17,6 +17,11 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     [SerializeField] float torsoBackOffset = 0.12f;
     [SerializeField] float eyeAboveHeadBone = 0.10f;
 
+    [SerializeField] GameObject articulatedLeftHand;
+    [SerializeField] GameObject articulatedRightHand;
+    LivingRoomHands handshakeHands;
+    LivingRoomArms handshakeArms;
+
     internal Transform LeftController => leftController;
     internal Transform RightController => rightController;
     /// <summary>Set when another script draws the player's hands; the avatar then hides its own.</summary>
@@ -78,7 +83,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     internal bool SetRightHandGlow(float amount)
     {
-        if (!rightHandGlow) return false;
+        if (handshakeHands != null || !rightHandGlow) return false;
         rightHandGlow.SetFloat(GlowStrength, amount);
         return true;
     }
@@ -89,6 +94,8 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     internal bool TryGetRightPalmContact(out Vector3 center, out Vector3 inward, out Vector3 forward)
     {
+        if (handshakeHands != null)
+            return handshakeHands.TryGetFreeRightPalm(out center, out inward, out forward);
         center = default;
         inward = default;
         forward = default;
@@ -102,6 +109,14 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         wrist = default;
         tip = default;
         if (!showAvatar) return false;
+        if (handshakeHands != null)
+        {
+            if (!handshakeHands.TryGetWristFrame(1, out Transform joint, out _, out _) ||
+                !handshakeHands.TryGetIndexTip(1, out tip))
+                return false;
+            wrist = joint.position;
+            return true;
+        }
         rightArm.GetHandSpan(out wrist, out tip);
         return true;
     }
@@ -163,6 +178,14 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         {
             ShowFallbackHands();
             return;
+        }
+
+        if (articulatedLeftHand && articulatedRightHand && !ExternalHands)
+        {
+            handshakeHands = new LivingRoomHands(articulatedLeftHand, articulatedRightHand, leftController, rightController);
+            ExternalHands = true;
+            UseSkinMaterial(handshakeHands.Skin);
+            handshakeArms = LivingRoomArms.Create(this, handshakeHands);
         }
 
         AlignPokeTip(leftController, leftArm);
@@ -329,6 +352,14 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void LateUpdate()
     {
+        if (handshakeHands != null)
+        {
+            handshakeHands.Update(Time.deltaTime, HandshakePalm != null);
+            Vector3? contact = null;
+            if (HandshakePalm && handshakeHands.TryGetFreeRightPalm(out _, out Vector3 normal, out _))
+                contact = HandshakePalm.position + HandshakePalm.rotation * HandshakePalmOffset - normal * HandshakePalmDepth;
+            handshakeHands.AlignRightPalm(contact, Time.deltaTime);
+        }
         if (externalSkin && !externalSkinApplied && body)
         {
             externalSkinApplied = true;
@@ -414,6 +445,8 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void OnDestroy()
     {
+        if (handshakeArms) Destroy(handshakeArms.gameObject);
+        handshakeHands?.Dispose();
         if (body) Destroy(body);
         if (fallbackLeft) Destroy(fallbackLeft);
         foreach (var mesh in avatarMeshes)
