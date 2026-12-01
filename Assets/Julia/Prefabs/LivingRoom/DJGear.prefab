@@ -6705,6 +6705,8 @@ MonoBehaviour:
   secondMusicSource: {fileID: 0}
   baseTrack: {fileID: 8300000, guid: c6a11fa4f764f794389095d8cb915a4a, type: 3}
   houseMusicVolume: 0.7
+  crowdChatter: {fileID: 8300000, guid: 14ac40eac671f834faeb6b7ce2075872, type: 3}
+  crowdChatterVolume: 0.1
   airHorn:
     source: 0
     clip: {fileID: 8300000, guid: 56fadb80e02ac514585b9006325fa8ae, type: 3}

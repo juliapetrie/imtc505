@@ -12,6 +12,8 @@ public sealed class LivingRoomDJ : MonoBehaviour
     [SerializeField] private AudioSource secondMusicSource;
     [SerializeField] private AudioClip baseTrack;
     [SerializeField, Range(0f, 1f)] private float houseMusicVolume = 0.70f;
+    [SerializeField] private AudioClip crowdChatter;
+    [SerializeField, Range(0f, 1f)] private float crowdChatterVolume = 0.10f;
     [SerializeField] private AudioClip[] songChoices;
     [SerializeField] private BoxCollider[] songButtons;
 
@@ -423,7 +425,7 @@ public sealed class LivingRoomDJ : MonoBehaviour
         }
         challenge = new LivingRoomDJChallenge(deck.transform, unit, forward, platterCenter,
             musicSource, secondMusicSource, baseTrack, houseMusicVolume, songChoices, songButtons, panel,
-            airHorn.SelectedClip, bassDrop.SelectedClip);
+            airHorn.SelectedClip, bassDrop.SelectedClip, crowdChatter, crowdChatterVolume);
         // The player's hands rest on the decks and turntables instead of passing through them. Ignore Raycast
         // keeps this collider out of every physics query; only the hands test it directly.
         var handSurface = new GameObject("DJ Hand Surface") { layer = 2 };

@@ -191,7 +191,7 @@ internal sealed class LivingRoomDJChallenge
 
     public LivingRoomDJChallenge(Transform deck, float unit, float front, Vector3 platterCenter,
         AudioSource music, AudioSource secondTrack, AudioClip baseTrack, float houseMusicVolume, AudioClip[] songChoices, BoxCollider[] songButtons,
-        LivingRoomMenus.DJPanel panel, AudioClip hornClip, AudioClip dropClip)
+        LivingRoomMenus.DJPanel panel, AudioClip hornClip, AudioClip dropClip, AudioClip crowdChatter, float crowdChatterVolume)
     {
         this.deck = deck;
         this.unit = unit;
@@ -224,6 +224,16 @@ internal sealed class LivingRoomDJChallenge
         this.music.volume = this.secondTrack.volume = 0f;
         if (house.clip != null)
             house.Play();
+
+        if (crowdChatter != null)
+        {
+            var crowd = CreateDeckAudio("Party crowd chatter");
+            crowd.clip = crowdChatter;
+            crowd.loop = true;
+            crowd.volume = originalVolume * Mathf.Clamp01(crowdChatterVolume);
+            crowd.outputAudioMixerGroup = house.outputAudioMixerGroup;
+            crowd.Play();
+        }
 
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
         activeMaterial = new Material(shader) { color = Ready };

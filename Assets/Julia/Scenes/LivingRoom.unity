@@ -172,6 +172,18 @@ PrefabInstance:
       value: LivingRoom
       objectReference: {fileID: 0}
     - target: {fileID: 6323583492229862700, guid: 153064158d6caac4e96c733844a310c3, type: 3}
+      propertyPath: airHorn.source
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6323583492229862700, guid: 153064158d6caac4e96c733844a310c3, type: 3}
+      propertyPath: bassDrop.source
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6323583492229862700, guid: 153064158d6caac4e96c733844a310c3, type: 3}
+      propertyPath: crowdChatterVolume
+      value: 0.503
+      objectReference: {fileID: 0}
+    - target: {fileID: 6323583492229862700, guid: 153064158d6caac4e96c733844a310c3, type: 3}
       propertyPath: pictureWobbleDegrees
       value: 0.96
       objectReference: {fileID: 0}
