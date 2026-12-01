@@ -55,6 +55,8 @@ internal sealed class LivingRoomDJChallenge
     private readonly AudioSource hornVoice;
     private readonly AudioSource dropVoice;
     private readonly AudioClip airHorn;
+    private readonly AudioClip generatedHorn;
+    private readonly AudioClip customDrop;
     private readonly Dictionary<AudioClip, AudioClip> drops = new();
     private readonly List<(BoxCollider hit, MeshRenderer cap)> songPads = new();
     private readonly MaterialPropertyBlock songFace = new();
@@ -176,6 +178,7 @@ internal sealed class LivingRoomDJChallenge
     private readonly AudioClip[] stabs = new AudioClip[7];
     private readonly List<Behaviour> deckFilters = new();
     private readonly bool[] deckTouched = new bool[2];
+    private readonly float[] scratchLevel = new float[2];
     private string actionHint;
 
     /// <summary>Where the player should stand at the decks (floor point), once the booth is built.</summary>
@@ -188,7 +191,7 @@ internal sealed class LivingRoomDJChallenge
 
     public LivingRoomDJChallenge(Transform deck, float unit, float front, Vector3 platterCenter,
         AudioSource music, AudioSource secondTrack, AudioClip baseTrack, float houseMusicVolume, AudioClip[] songChoices, BoxCollider[] songButtons,
-        LivingRoomMenus.DJPanel panel)
+        LivingRoomMenus.DJPanel panel, AudioClip hornClip, AudioClip dropClip)
     {
         this.deck = deck;
         this.unit = unit;
@@ -318,10 +321,12 @@ internal sealed class LivingRoomDJChallenge
         fxAudio.spatialBlend = 0.5f;
         hornVoice = CreateDeckAudio("Horn");
         dropVoice = CreateDeckAudio("Drop");
-        airHorn = MakeAirHorn();
+        generatedHorn = hornClip == null ? MakeAirHorn() : null;
+        airHorn = hornClip != null ? hornClip : generatedHorn;
+        customDrop = dropClip;
         foreach (AudioClip song in songs)
         {
-            if (song == null || drops.ContainsKey(song))
+            if (customDrop != null || song == null || drops.ContainsKey(song))
                 continue;
             // Tonics of the three authored 120 BPM loops, in the bass register.
             float root = song.name switch { "Neon Steps" => 98.00f, "Porch Lights" => 87.31f, _ => 65.41f };
@@ -644,7 +649,7 @@ internal sealed class LivingRoomDJChallenge
             secondTrack.pitch = originalSecondPitch;
             music.Play();
             scratchTravel = 0f;
-            platterOffset = 0f;
+            platterOffset = platterOffsetB = 0f;
             fader.localPosition = faderStart;
             crossBlend = 0f;
             crossfader.localPosition = crossStart;
@@ -666,7 +671,7 @@ internal sealed class LivingRoomDJChallenge
         scratchByHand[hand] = 0f;
     }
 
-    public void Update()
+    public void Update(float platterRpm)
     {
         float dt = Time.deltaTime;
         UpdateBooth();
@@ -687,8 +692,10 @@ internal sealed class LivingRoomDJChallenge
             }
         }
         UpdateDeckButtons(dt);
-        DriveDeck(0, music, dt);
-        DriveDeck(1, secondTrack, dt);
+        float degreesPerSecond = platterRpm * 6f;
+        DriveDeck(0, music, dt, degreesPerSecond);
+        DriveDeck(1, secondTrack, dt, degreesPerSecond);
+        ApplyMix();
         if (step == Step.Complete)
             hype = Mathf.Max(0f, hype - dt * 0.035f);
         CrowdHype = Mathf.Lerp(CrowdHype, hype, 1f - Mathf.Exp(-dt * 3f));
@@ -1202,7 +1209,7 @@ internal sealed class LivingRoomDJChallenge
     /// Like real vinyl: a hand resting on the record stops its track, pushing it forward plays at the hand's
     /// speed, and pulling it back rewinds. Letting go spins it back up to normal speed.
     /// </summary>
-    private void DriveDeck(int side, AudioSource source, float dt)
+    private void DriveDeck(int side, AudioSource source, float dt, float degreesPerSecond)
     {
         bool touched = IsHeld(side == 0 ? Record : RecordB);
         float spin = deckSpin[side];
@@ -1215,11 +1222,25 @@ internal sealed class LivingRoomDJChallenge
         {
             // The imported tracks are decompressed PCM. Signed pitch moves the same
             // playback head backwards or forwards, including across the loop boundary.
-            float speed = spin / RecordDegreesPerSecond;
-            source.pitch = Mathf.Abs(speed) < 0.025f ? 0f : Mathf.Clamp(speed, -3f, 3f);
+            float speed = spin / (degreesPerSecond > 0f ? degreesPerSecond : RecordDegreesPerSecond);
+            float target = Mathf.Abs(speed) < 0.035f ? 0f : Mathf.Clamp(speed, -3f, 3f);
+            // Respond immediately to a stop or reversal and smooth tracking noise during a stroke.
+            if (target == 0f || !deckTouched[side] || target * source.pitch <= 0f)
+                source.pitch = target;
+            else
+                source.pitch = Mathf.Lerp(source.pitch, target, 1f - Mathf.Exp(-dt * 35f));
         }
         else if (deckTouched[side] || !Mathf.Approximately(source.pitch, normal))
             source.pitch = Mathf.MoveTowards(source.pitch, normal, dt * 12f);
+        if (!touched && source.isPlaying)
+        {
+            float travel = source.pitch * degreesPerSecond * dt;
+            if (side == 0) platterOffset = Mathf.Repeat(platterOffset + travel, 360f);
+            else platterOffsetB = Mathf.Repeat(platterOffsetB + travel, 360f);
+        }
+        float emphasis = touched ? Mathf.InverseLerp(0.04f, 0.85f, Mathf.Abs(source.pitch)) : 0f;
+        scratchLevel[side] = Mathf.MoveTowards(scratchLevel[side], emphasis,
+            dt * (emphasis > scratchLevel[side] ? 10f : 5f));
         deckTouched[side] = touched;
     }
 
@@ -1405,12 +1426,15 @@ internal sealed class LivingRoomDJChallenge
     {
         AudioSource lead = secondTrack.isPlaying && (!music.isPlaying || secondTrack.volume > music.volume)
             ? secondTrack : music;
-        if (lead.clip != null && drops.TryGetValue(lead.clip, out var drop))
+        bool horn = index == AirHornPad;
+        AudioClip padClip = horn ? airHorn : customDrop;
+        if (!horn && padClip == null && lead.clip != null)
+            drops.TryGetValue(lead.clip, out padClip);
+        if (lead.clip != null && padClip != null)
         {
-            bool horn = index == AirHornPad;
             AudioSource voice = horn ? hornVoice : dropVoice;
             voice.Stop();
-            voice.clip = horn ? airHorn : drop;
+            voice.clip = padClip;
             voice.volume = Mathf.Clamp01(Mathf.Sqrt(music.volume * music.volume + secondTrack.volume * secondTrack.volume)
                 * (horn ? 0.64f : 0.78f));
             voice.spatialBlend = lead.spatialBlend;
@@ -1515,13 +1539,11 @@ internal sealed class LivingRoomDJChallenge
             return;
         float master = Mathf.Lerp(0.25f, 1f, Mathf.Clamp01(faderTravel / (unit * FaderGoal)));
         master *= Mathf.Sin(deckFade * Mathf.PI * 0.5f);
-        bool mixing = step >= Step.Crossfade || IsHeld(RecordB) || (step == Step.PickSongs && secondTrack.isPlaying);
+        bool mixing = step >= Step.Crossfade || IsHeld(RecordB) || scratchLevel[1] > 0f || (step == Step.PickSongs && secondTrack.isPlaying);
         float blend = mixing ? crossBlend : 0f;
-        // Bring a quiet platter into the mix while scratching it. Release restores the fader position.
-        if (IsHeld(RecordB))
-            blend = Mathf.Max(blend, 0.5f);
-        if (IsHeld(Record))
-            blend = Mathf.Min(blend, 0.5f);
+        // A moving record can be heard over the other deck; a resting hand leaves the fader alone.
+        blend += Mathf.Max(0f, 0.62f - blend) * scratchLevel[1]
+            - Mathf.Max(0f, blend - 0.38f) * scratchLevel[0];
         // Equal-power curve: the middle of the crossfader is as loud as either end.
         music.volume = originalVolume * master * Mathf.Cos(blend * Mathf.PI * 0.5f);
         if (secondTrack != null)
@@ -1551,7 +1573,7 @@ internal sealed class LivingRoomDJChallenge
         house.Stop();
         hornVoice.Stop();
         dropVoice.Stop();
-        UnityEngine.Object.Destroy(airHorn);
+        if (generatedHorn != null) UnityEngine.Object.Destroy(generatedHorn);
         foreach (AudioClip drop in drops.Values)
             UnityEngine.Object.Destroy(drop);
         foreach (AudioClip stab in stabs)

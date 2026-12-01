@@ -6705,6 +6705,12 @@ MonoBehaviour:
   secondMusicSource: {fileID: 0}
   baseTrack: {fileID: 8300000, guid: c6a11fa4f764f794389095d8cb915a4a, type: 3}
   houseMusicVolume: 0.7
+  airHorn:
+    source: 0
+    clip: {fileID: 8300000, guid: 56fadb80e02ac514585b9006325fa8ae, type: 3}
+  bassDrop:
+    source: 0
+    clip: {fileID: 8300000, guid: 89836ca22e269fc4caae32548fff8d94, type: 3}
   songChoices:
   - {fileID: 8300000, guid: 99c32bb8e5e94c8bbf19853ac38e449a, type: 3}
   - {fileID: 8300000, guid: 77831707285b431ea08d94f207eb40bb, type: 3}

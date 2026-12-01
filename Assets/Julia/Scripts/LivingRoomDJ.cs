@@ -15,6 +15,20 @@ public sealed class LivingRoomDJ : MonoBehaviour
     [SerializeField] private AudioClip[] songChoices;
     [SerializeField] private BoxCollider[] songButtons;
 
+    private enum EffectSource { ScriptGenerated, AudioClip }
+
+    [System.Serializable]
+    private struct PadSound
+    {
+        [SerializeField] private EffectSource source;
+        [Tooltip("Used in Audio Clip mode. An empty slot falls back to the generated sound.")]
+        [SerializeField] private AudioClip clip;
+        public AudioClip SelectedClip => source == EffectSource.AudioClip ? clip : null;
+    }
+
+    [SerializeField] private PadSound airHorn;
+    [SerializeField] private PadSound bassDrop;
+
     internal BoxCollider[] SongButtons => songButtons;
 
     [SerializeField] private Transform roomModel;
@@ -408,7 +422,8 @@ public sealed class LivingRoomDJ : MonoBehaviour
             }
         }
         challenge = new LivingRoomDJChallenge(deck.transform, unit, forward, platterCenter,
-            musicSource, secondMusicSource, baseTrack, houseMusicVolume, songChoices, songButtons, panel);
+            musicSource, secondMusicSource, baseTrack, houseMusicVolume, songChoices, songButtons, panel,
+            airHorn.SelectedClip, bassDrop.SelectedClip);
         // The player's hands rest on the decks and turntables instead of passing through them. Ignore Raycast
         // keeps this collider out of every physics query; only the hands test it directly.
         var handSurface = new GameObject("DJ Hand Surface") { layer = 2 };
@@ -512,9 +527,9 @@ public sealed class LivingRoomDJ : MonoBehaviour
         angle = Mathf.Repeat(angle + platterRpm * 6f * elapsed, 360f);
         playerHands?.Update(elapsed);
         locomotion?.Update(elapsed);
-        challenge?.Update();
-        Quaternion scratchRotation = Quaternion.AngleAxis(angle + (challenge?.PlatterOffset ?? 0f), Vector3.up);
-        Quaternion scratchRotationB = Quaternion.AngleAxis(angle + (challenge?.PlatterOffsetB ?? 0f), Vector3.up);
+        challenge?.Update(platterRpm);
+        Quaternion scratchRotation = Quaternion.AngleAxis(challenge?.PlatterOffset ?? angle, Vector3.up);
+        Quaternion scratchRotationB = Quaternion.AngleAxis(challenge?.PlatterOffsetB ?? angle, Vector3.up);
 
         foreach (int i in platterVertices)
         {
