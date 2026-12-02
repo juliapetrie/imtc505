@@ -123,7 +123,6 @@ public sealed class AfterglowSparkle : MonoBehaviour
         if (initialized) { Rebuild(); return; }             // already set up: rebuild with the new look
         if (Unlocked) { Initialize(); enabled = true; }     // locked itself with the old settings: reopen
     }
-
     // Keep the stars in hand space so they follow the clasp through the shake.
     internal static AfterglowSparkle CreateForHandshake(Vector3 center, Material material)
     {
@@ -131,7 +130,6 @@ public sealed class AfterglowSparkle : MonoBehaviour
         host.SetActive(false);
         host.transform.position = center;
         var sparkle = host.AddComponent<AfterglowSparkle>();
-        sparkle.ignoreRequirement = true;   // the handshake always sparkles, whatever the memory count
         sparkle.trigger = Trigger.ScriptOnly;
         sparkle.materialOverride = material;
         sparkle.linger = false;
