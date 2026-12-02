@@ -14,6 +14,8 @@ namespace Julia.Scripts
 
         [Header("NPC Hand")]
         public Transform npcPalm;
+        [Tooltip("Optional Living Room guest with the same skeleton. Only replaces the visible skin.")]
+        [SerializeField] GameObject guestAppearance;
         public Transform ikTarget;
         public TwoBoneIKConstraint armIK;
 
@@ -29,7 +31,11 @@ namespace Julia.Scripts
         public float snapSpeed = 16f;
         public float contactDistance = 0.08f;
         [SerializeField, Min(0f)] float palmSeparation = 0.05f;
+        [SerializeField, Min(0f)] float palmEdgeClearance = 0.024f;
         [SerializeField, Range(0f, 1f)] float npcGripTowardFingers = 0.75f;
+        [Tooltip("Use each digit's bind-pose direction to shape the clasp, including thumb opposition.")]
+        [SerializeField] bool shapeIndividualDigits;
+        [SerializeField, Range(0f, 1f)] float fingerClosure = 1f;
         [SerializeField, Min(0f)] float connectedFollowSpeed = 55f;
         [SerializeField, Min(0f)] float gripCloseDistance = 0.15f;
         [SerializeField, Range(0f, 25f)] float maxBodyTurn = 12f;
@@ -51,6 +57,7 @@ namespace Julia.Scripts
         [Header("Debugging")]
         public bool showDebugLogs = true;
 
+        private static VRHandshake activeHandshake;
         private bool _shaking;
         private bool _wasGripping;
         private bool _contactTriggered;
@@ -58,6 +65,8 @@ namespace Julia.Scripts
         private bool _closingGrip;
         private bool _palmHoldBroken;
         private float _palmSeparationTime;
+        private float _contactBlend;
+        private float _contactTime;
         private Vector3 _currentTargetPosition;
         private HandshakePlayerAvatar _playerAvatar;
         private Transform _npcKnuckles;
@@ -72,6 +81,8 @@ namespace Julia.Scripts
         private Quaternion _restTargetRotation;
         private bool _hasNpcPalmFrame;
         private float _gripBlend;
+        [SerializeField] private Material handshakeSparkleMaterial;
+        private AfterglowSparkle handSparkles;
         private SpriteRenderer _palmGlow;
         private Light _palmLight;
         private Texture2D _glowTexture;
@@ -195,7 +206,12 @@ namespace Julia.Scripts
             Debug.Log("VRHandshake script is running!");
 
             if (armIK != null)
+            {
                 armIK.weight = 0f;
+                var chain = armIK.data;
+                armLength = Vector3.Distance(chain.root.position, chain.mid.position) +
+                    Vector3.Distance(chain.mid.position, chain.tip.position);
+            }
 
             if (ikTarget != null)
             {
@@ -205,6 +221,8 @@ namespace Julia.Scripts
 
             Transform gripPoint = playerGripPoint != null ? playerGripPoint : playerHand;
             if (gripPoint) _playerAvatar = gripPoint.GetComponentInParent<HandshakePlayerAvatar>();
+            var origin = gripPoint ? gripPoint.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() : null;
+            if (origin && origin.Camera) playerHead = origin.Camera.transform;
             if (npcPalm) CacheNpcGrip();
 
             if (playerHand == null ||
@@ -276,7 +294,10 @@ namespace Julia.Scripts
             float grip =
                 gripAction.action?.ReadValue<float>() ?? 0f;
 
-            bool gripping = grip > 0.5f;
+            if (walkingAnimator && InputDevices.GetDeviceAtXRNode(XRNode.RightHand)
+                .TryGetFeatureValue(UnityEngine.XR.CommonUsages.grip, out float controllerGrip))
+                grip = Mathf.Max(grip, controllerGrip);
+            bool gripping = grip > (_wasGripping ? 0.3f : 0.5f);
             if (!gripping) _palmHoldBroken = false;
 
             Vector3 npcContactPoint = npcPalm.position + npcPalm.rotation * _npcPalmCenterOffset;
@@ -285,10 +306,19 @@ namespace Julia.Scripts
             Vector3 forward = default;
             bool hasPalmAlignment = _hasNpcPalmFrame && _playerAvatar &&
                 _playerAvatar.TryGetRightPalmContact(out palmCenter, out inward, out forward);
+            // Keep a little clearance at the palm edge when the two wrists meet at an angle.
+            float playerSurfaceDepth = palmSeparation * 0.5f;
+            if (walkingAnimator && hasPalmAlignment)
+            {
+                Vector3 npcFingerDirection = (npcPalm.rotation * Quaternion.Inverse(_npcPalmFrameOffset)) * Vector3.forward;
+                playerSurfaceDepth += 0.004f + palmEdgeClearance * Mathf.Abs(Vector3.Dot(npcFingerDirection, inward));
+            }
             Vector3 playerContactPoint = hasPalmAlignment
-                ? palmCenter + inward * (palmSeparation * 0.5f)
+                ? palmCenter + inward * playerSurfaceDepth
                 : gripPoint.position;
             float distance = Vector3.Distance(playerContactPoint, npcContactPoint);
+            UpdateGreeting(gripPoint.position);
+
 
             if (gripping && !_wasGripping && showDebugLogs)
             {
@@ -301,13 +331,15 @@ namespace Julia.Scripts
 
             if (!_shaking && !activeHandshake &&
                 gripping && (!walkingAnimator || reaching) && !_palmHoldBroken &&
-                distance <= (movement ? Mathf.Min(startDistance, 0.20f) : startDistance)
+                distance <= (movement ? Mathf.Min(startDistance, 0.20f) : startDistance))
             {
+                activeHandshake = this;
                 _shaking = true;
                 _contactTriggered = false;
                 _hasConnected = false;
                 _closingGrip = false;
                 _palmSeparationTime = 0f;
+                _contactBlend = 0f;
                 _lastGripPosition = gripPoint.position;
                 _movementAnchor = gripPoint.position;
                 _nextMovementPulse = Time.time + 0.12f;
@@ -324,6 +356,7 @@ namespace Julia.Scripts
                  (movement && movement.State != NPCController.NPCState.WaitingForInteraction) ||
                  (walkingAnimator && !_hasConnected && !reaching)))
             {
+                activeHandshake = null;
                 _shaking = false;
                 ClearPalmHold();
 
@@ -362,24 +395,46 @@ namespace Julia.Scripts
             }
             else if (_shaking)
             {
-                // Aim the NPC IK target at the
-                // player's calibrated grip location.
+                if (armIK.weight <= 0f)
+                    ikTarget.SetPositionAndRotation(npcPalm.position, npcPalm.rotation);
                 Vector3 desiredPosition = gripPoint.position + contactOffset;
                 bool palmsTouching = false;
-                float speed = _hasConnected ? Mathf.Max(snapSpeed, connectedFollowSpeed) : snapSpeed;
+                _contactBlend = Mathf.MoveTowards(_contactBlend, _shaking && _hasConnected ? 1f : 0f, Time.deltaTime * 4f);
+                float speed = Mathf.Lerp(snapSpeed, Mathf.Max(snapSpeed, connectedFollowSpeed),
+                    Mathf.SmoothStep(0f, 1f, _contactBlend));
                 float t = 1f - Mathf.Exp(-speed * Time.deltaTime);
                 if (hasPalmAlignment)
                 {
-                    Quaternion opposingPalm = Quaternion.LookRotation(-forward, -inward) *
-                        Quaternion.AngleAxis(10f, Vector3.forward) * _npcPalmFrameOffset;
-                    ikTarget.rotation = Quaternion.Slerp(ikTarget.rotation, opposingPalm, t);
+                    Vector3 fingers = -forward;
+                    Vector3 normal = -inward;
+                    if (walkingAnimator)
+                    {
+                        var chain = armIK.data;
+                        Vector3 towardHand = (playerContactPoint - chain.root.position).normalized;
+                        // Guide the elbow down and out; keep the fingers pointing along the reaching forearm.
+                        if (chain.hint)
+                            chain.hint.position = chain.root.position + armLength *
+                                (0.35f * transform.right - 0.55f * Vector3.up + 0.15f * towardHand);
+                        Vector3 forearm = (playerContactPoint - chain.mid.position).normalized;
+                        if (Vector3.Dot(forearm, towardHand) < 0.3f) forearm = towardHand;
+                        fingers = Vector3.RotateTowards(forearm, fingers, 25f * Mathf.Deg2Rad, 0f);
+                        Vector3 neutralPalm = Vector3.ProjectOnPlane(-transform.right, fingers).normalized;
+                        normal = Vector3.RotateTowards(neutralPalm, Vector3.ProjectOnPlane(normal, fingers).normalized,
+                            40f * Mathf.Deg2Rad, 0f);
+                    }
+                    Quaternion opposingPalm = Quaternion.LookRotation(fingers, normal) * _npcPalmFrameOffset;
+                    Quaternion rotation = Quaternion.Slerp(ikTarget.rotation, opposingPalm, t);
+                    ikTarget.rotation = Quaternion.RotateTowards(ikTarget.rotation, rotation,
+                        Mathf.Lerp(240f, 480f, _contactBlend) * Time.deltaTime);
                     desiredPosition = playerContactPoint
                         - ikTarget.rotation * _npcPalmCenterOffset + contactOffset;
                     Vector3 npcPalmSurface = npcPalm.position + npcPalm.rotation * _npcPalmCenterOffset;
                     float surfaceGap = Vector3.Distance(playerContactPoint, npcPalmSurface);
-                    palmsTouching = surfaceGap <= 0.02f;
+                    // Wrist roll continues to settle after contact and should not block the clasp.
+                    palmsTouching = surfaceGap <= Mathf.Min(contactDistance, 0.055f) && armIK.weight >= 0.7f;
                     if (_playerAvatar.HandshakePalm == npcPalm)
                     {
+                        _playerAvatar.HandshakePalmDepth = playerSurfaceDepth;
                         _palmSeparationTime = surfaceGap > 0.12f ? _palmSeparationTime + Time.deltaTime : 0f;
                         if (surfaceGap > 0.22f || _palmSeparationTime >= 0.12f)
                         {
@@ -420,21 +475,22 @@ namespace Julia.Scripts
                     npcPalm.position
                 );
 
-                // Start shaping the hand during the reach so the fingers are already
-                // closing by the time the palm arrives at its contact target.
-                _closingGrip |= palmsTouching ||
-                    Mathf.Min(distance, contactGap) <= gripCloseDistance;
+                // Close the fingers only during the final approach to the other palm.
+                _closingGrip = _shaking && (_closingGrip || palmsTouching ||
+                    distance <= (walkingAnimator ? Mathf.Min(gripCloseDistance, 0.045f) : gripCloseDistance));
 
-                if (!_contactTriggered &&
+                if (_shaking && !_contactTriggered &&
                     (hasPalmAlignment ? palmsTouching : contactGap <= contactDistance && armIK.weight >= 0.8f))
                 {
                     _contactTriggered = true;
                     _hasConnected = true;
+                    _closingGrip = true;
+                    _contactTime = Time.time;
                     if (hasPalmAlignment)
                     {
                         _playerAvatar.HandshakePalm = npcPalm;
                         _playerAvatar.HandshakePalmOffset = _npcPalmCenterOffset;
-                        _playerAvatar.HandshakePalmDepth = palmSeparation * 0.5f;
+                        _playerAvatar.HandshakePalmDepth = playerSurfaceDepth;
                     }
 
                     if (enableHaptics)
@@ -450,7 +506,7 @@ namespace Julia.Scripts
                         Debug.Log("Handshake contact!", this);
                 }
 
-                PulseForMovement(gripPoint.position);
+                if (_shaking) PulseForMovement(gripPoint.position);
             }
             else if (armIK.weight <= 0f)
             {
@@ -536,6 +592,13 @@ namespace Julia.Scripts
                 if (bone.name == "Thumb1.R") thumb = bone;
                 if (bone.name == "Fingers.R_end") _npcFingertip = bone;
             }
+            if (!_npcKnuckles && TryGetComponent(out Animator animator) && animator.isHuman)
+            {
+                _npcKnuckles = animator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+                _npcFingers = animator.GetBoneTransform(HumanBodyBones.RightMiddleIntermediate);
+                _npcFingertip = animator.GetBoneTransform(HumanBodyBones.RightMiddleDistal);
+                thumb = animator.GetBoneTransform(HumanBodyBones.RightThumbProximal);
+            }
             if (!_npcKnuckles || !_npcFingers || !thumb) return;
 
             Vector3 palm = _npcKnuckles.position - npcPalm.position;
@@ -545,13 +608,85 @@ namespace Julia.Scripts
             if (Vector3.Dot(Vector3.Cross(across, palm), inward) < 0f) across = -across;
             _npcPalmFrameOffset = Quaternion.Inverse(Quaternion.LookRotation(palm, inward)) * npcPalm.rotation;
             _hasNpcPalmFrame = true;
-            Vector3 gripPoint = Vector3.Lerp(_npcKnuckles.position, _npcFingers.position, npcGripTowardFingers);
+            Vector3 gripPoint = walkingAnimator
+                ? Vector3.Lerp(npcPalm.position, _npcKnuckles.position, 0.78f)
+                : Vector3.Lerp(_npcKnuckles.position, _npcFingers.position, npcGripTowardFingers);
             _npcPalmCenterOffset = npcPalm.InverseTransformDirection(
                 gripPoint - npcPalm.position + inward * (palmSeparation * 0.5f));
             _knuckleRest = _npcKnuckles.localRotation;
             _fingerRest = _npcFingers.localRotation;
             _knuckleCurlAxis = _npcKnuckles.InverseTransformDirection(across);
             _fingerCurlAxis = _npcFingers.InverseTransformDirection(across);
+            if (walkingAnimator && walkingAnimator.isHuman)
+            {
+                // Use the skin's bind pose. A walking frame may already have tightly curled fingers.
+                var bindWorld = new System.Collections.Generic.Dictionary<Transform, Matrix4x4>();
+                foreach (var skin in walkingAnimator.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (!skin.sharedMesh) continue;
+                    var poses = skin.sharedMesh.bindposes;
+                    var bones = skin.bones;
+                    for (int i = 0; i < Mathf.Min(poses.Length, bones.Length); i++)
+                        if (bones[i]) bindWorld.TryAdd(bones[i], skin.transform.localToWorldMatrix * poses[i].inverse);
+                }
+                foreach (var first in new[] { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightMiddleProximal,
+                             HumanBodyBones.RightRingProximal, HumanBodyBones.RightLittleProximal, HumanBodyBones.RightThumbProximal })
+                {
+                    bool isThumb = first == HumanBodyBones.RightThumbProximal;
+                    if (isThumb && !shapeIndividualDigits) continue;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Transform joint = walkingAnimator.GetBoneTransform((HumanBodyBones)((int)first + i));
+                        if (!joint) continue;
+                        Quaternion rest = joint.localRotation;
+                        Vector3 axis = joint.InverseTransformDirection(across);
+                        if (bindWorld.TryGetValue(joint, out var jointBind) &&
+                            bindWorld.TryGetValue(joint.parent, out var parentBind) &&
+                            bindWorld.TryGetValue(npcPalm, out var palmBind))
+                        {
+                            rest = (parentBind.inverse * jointBind).rotation;
+                            axis = Quaternion.Inverse(jointBind.rotation) * palmBind.rotation *
+                                npcPalm.InverseTransformDirection(across);
+                            if (shapeIndividualDigits && joint.childCount > 0 &&
+                                bindWorld.TryGetValue(joint.GetChild(0), out var childBind))
+                            {
+                                Vector3 segment = (Vector3)childBind.GetColumn(3) - (Vector3)jointBind.GetColumn(3);
+                                Vector3 bend = palmBind.rotation * npcPalm.InverseTransformDirection(inward);
+                                if (isThumb && bindWorld.TryGetValue(_npcKnuckles, out var middleBind))
+                                    bend = (Vector3)middleBind.GetColumn(3) - (Vector3)jointBind.GetColumn(3);
+                                Vector3 hinge = Vector3.Cross(segment.normalized, bend.normalized);
+                                if (hinge.sqrMagnitude > 0.01f)
+                                    axis = Quaternion.Inverse(jointBind.rotation) * hinge.normalized;
+                            }
+                        }
+                        float angle = i == 0 ? 22f : i == 1 ? 18f : 7f;
+                        if (shapeIndividualDigits && !isThumb)
+                            angle = i == 0 ? 22f : i == 1 ? 33f : 17f;
+                        if (first == HumanBodyBones.RightIndexProximal) angle *= 0.72f;
+                        if (shapeIndividualDigits)
+                        {
+                            if (isThumb) angle = i == 0 ? 12f : i == 1 ? 8f : 4f;
+                            else if (first == HumanBodyBones.RightLittleProximal) angle *= 1.18f;
+                            else if (first == HumanBodyBones.RightRingProximal) angle *= 1.1f;
+                        }
+                        fingerCurl.Add((joint, rest, axis, angle * fingerClosure));
+                    }
+                }
+            }
+        }
+
+        // Lower the arms of the retargeted greeting clip. Leave the right arm to IK as the reach takes over.
+        private void RelaxGreetingArm(Transform upper, Transform elbow, Transform wrist, float side, float weight)
+        {
+            if (!upper || !elbow || !wrist || weight <= 0f) return;
+            Vector3 down = -transform.up;
+            Vector3 outward = transform.right * side;
+            Quaternion upperRelax = Quaternion.FromToRotation(elbow.position - upper.position,
+                down + outward * 0.16f) * upper.rotation;
+            upper.rotation = Quaternion.Slerp(upper.rotation, upperRelax, weight);
+            Quaternion elbowRelax = Quaternion.FromToRotation(wrist.position - elbow.position,
+                down + outward * 0.04f + transform.forward * 0.17f) * elbow.rotation;
+            elbow.rotation = Quaternion.Slerp(elbow.rotation, elbowRelax, weight);
         }
 
         private void LateUpdate()
@@ -567,12 +702,22 @@ namespace Julia.Scripts
             UpdatePalmGlow();
             if (!_npcFingers || _knuckleCurlAxis.sqrMagnitude < 0.001f) return;
             bool closing = _shaking && _closingGrip;
-            if (!closing && _gripBlend == 0f) return;
+            if (!closing && _gripBlend == 0f && armIK.weight <= 0f) return;
 
-            float speed = closing ? 18f : 8f;
+            float speed = closing ? 6.5f : 8f;
             _gripBlend = Mathf.MoveTowards(_gripBlend, closing ? 1f : 0f, speed * Time.deltaTime);
+            if (fingerCurl.Count > 0)
+            {
+                foreach (var finger in fingerCurl)
+                {
+                    Quaternion pose = finger.rest * Quaternion.AngleAxis(finger.angle * _gripBlend, finger.axis);
+                    finger.joint.localRotation = Quaternion.Slerp(finger.joint.localRotation, pose, armIK.weight);
+                }
+                return;
+            }
             _npcKnuckles.localRotation = _knuckleRest * Quaternion.AngleAxis(18f * _gripBlend, _knuckleCurlAxis);
             _npcFingers.localRotation = _fingerRest * Quaternion.AngleAxis(36f * _gripBlend, _fingerCurlAxis);
+
         }
 
         private void UpdateOfferArrow()
@@ -602,6 +747,19 @@ namespace Julia.Scripts
 
         private void UpdatePalmGlow()
         {
+            if (handshakeSparkleMaterial)
+            {
+                bool clasped = _shaking && _hasConnected && npcPalm;
+                if (clasped)
+                {
+                    Vector3 claspCenter = npcPalm.position + npcPalm.rotation * _npcPalmCenterOffset;
+                    if (!handSparkles)
+                        handSparkles = AfterglowSparkle.CreateForHandshake(claspCenter, handshakeSparkleMaterial);
+                    handSparkles.transform.position = claspCenter;
+                }
+                if (handSparkles) handSparkles.SetHandshakeHeld(clasped);
+                return;
+            }
             bool glowing = _shaking && _closingGrip && npcPalm;
             if (!glowing && _glowAmount <= 0f) return;
             _glowAmount = Mathf.MoveTowards(_glowAmount, glowing ? 1f : 0f, (glowing ? 14f : 8f) * Time.deltaTime);

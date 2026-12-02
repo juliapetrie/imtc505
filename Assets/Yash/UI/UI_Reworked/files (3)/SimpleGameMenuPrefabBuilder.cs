@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -257,3 +258,4 @@ namespace Afterglow.SimpleTutorial.EditorTools
         }
     }
 }
+#endif

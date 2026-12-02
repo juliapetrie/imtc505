@@ -504,55 +504,55 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 3487941152494973827, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 8098226878576280247, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: menuToggleAction.m_Action.m_Name
       value: Menu Toggle
       objectReference: {fileID: 0}
-    - target: {fileID: 3607794217449807639, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 361741393711601468, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_Name
       value: VRGameMenu
       objectReference: {fileID: 0}
-    - target: {fileID: 4030601235908660523, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 8280227743493623505, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_AdditionalShaderChannelsFlag
       value: 25
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalRotation.w
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalRotation.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalRotation.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalRotation.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6058647817577211847, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+    - target: {fileID: 2799931914583334448, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
@@ -560,7 +560,7 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: ec52d1ee66e174101b31593195bf3f40, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: dd9f3343dc1e0402291488d0f85ce504, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
