@@ -8,11 +8,13 @@ using UnityEngine.UI;
 ///   Tools ▸ VR Game Menu ▸ Create Menu Prefab
 ///   Tools ▸ VR Game Menu ▸ Create Menu Prefab + Add To Scene
 /// The prefab is saved to Assets/VRGameMenu/VRGameMenu.prefab.
+/// Expects this folder layout: Assets/VRGameMenu/{Scripts, Editor, Art}.
 /// </summary>
 public static class VRGameMenuPrefabBuilder
 {
     const string Folder = "Assets/VRGameMenu";
     const string PrefabPath = Folder + "/VRGameMenu.prefab";
+    const string TeleportArtPath = Folder + "/Art/Teleport_Illustration.png";
 
     // Layout
     const float CanvasW = 900f;
@@ -23,9 +25,10 @@ public static class VRGameMenuPrefabBuilder
     static readonly Color FieldColor = new Color(0.11f, 0.12f, 0.16f, 1f);
     static readonly Color RowColor = new Color(0.18f, 0.19f, 0.24f, 1f);
     static readonly Color PlayColor = new Color(0.20f, 0.65f, 0.40f);
-    static readonly Color PauseColor = new Color(0.90f, 0.62f, 0.15f);
     static readonly Color ControlsColor = new Color(0.25f, 0.50f, 0.90f);
     static readonly Color SecondaryColor = new Color(0.30f, 0.32f, 0.38f);
+    static readonly Color SoftText = new Color(0.75f, 0.78f, 0.85f);
+    static readonly Color Accent = new Color(1f, 0.75f, 0.47f);
 
     [MenuItem("Tools/VR Game Menu/Create Menu Prefab")]
     static void CreatePrefabOnly() => Create(false);
@@ -40,7 +43,8 @@ public static class VRGameMenuPrefabBuilder
 
         bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) != null;
         if (exists && !EditorUtility.DisplayDialog("VR Game Menu",
-                "A VRGameMenu prefab already exists. Overwrite it?", "Overwrite", "Cancel"))
+                "A VRGameMenu prefab already exists. Overwrite it?\n(Any manual edits to the prefab will be lost.)",
+                "Overwrite", "Cancel"))
             return;
 
         GameObject root = Build();
@@ -69,6 +73,21 @@ public static class VRGameMenuPrefabBuilder
         var root = new GameObject("VR Game Menu");
         var menu = root.AddComponent<VRGameMenu>();
 
+        // Give the default Teleport entry its illustration, if the art file is in the project.
+        Sprite teleportArt = LoadSprite(TeleportArtPath);
+        if (teleportArt != null)
+        {
+            foreach (var entry in menu.controls)
+            {
+                if (entry.actionName == "Teleport") entry.illustration = teleportArt;
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[VR Game Menu] " + TeleportArtPath + " not found. Copy the Art folder in, " +
+                             "or assign an Illustration to the Teleport entry yourself.");
+        }
+
         // Canvas
         var canvasGO = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasGO.transform.SetParent(root.transform, false);
@@ -91,29 +110,23 @@ public static class VRGameMenuPrefabBuilder
         Stretch(bg, 0, 0, 0, 0);
         bg.gameObject.AddComponent<Image>().color = PanelColor;
 
-        // ── Main screen ──
+        // ── Main screen: Play + Controls ──
         var main = NewRect("Main Screen", canvasRt);
         Stretch(main, 0, 0, 0, 0);
 
         var title = Text(main, "Title", "GAME MENU", 56, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         SetTop(title.rectTransform, new Vector2(840, 80), new Vector2(0, -40));
 
-        var play = MakeButton(main, "Play Button", "PLAY", new Vector2(260, 140), new Vector2(-280, -190), PlayColor, 40);
-        var pause = MakeButton(main, "Pause Button", "PAUSE", new Vector2(260, 140), new Vector2(0, -190), PauseColor, 40);
-        var controlsBtn = MakeButton(main, "Controls Button", "CONTROLS", new Vector2(260, 140), new Vector2(280, -190), ControlsColor, 40);
+        var play = MakeButton(main, "Play Button", "PLAY", new Vector2(320, 150), new Vector2(-180, -210), PlayColor, 44);
+        var controlsBtn = MakeButton(main, "Controls Button", "CONTROLS", new Vector2(320, 150), new Vector2(180, -210), ControlsColor, 44);
 
-        var status = Text(main, "Status", "PLAYING", 38, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-        status.richText = true;
-        SetTop(status.rectTransform, new Vector2(840, 60), new Vector2(0, -370));
-
-        // ── Controls screen ──
+        // ── Controls list screen ──
         var controlsScreen = NewRect("Controls Screen", canvasRt);
         Stretch(controlsScreen, 0, 0, 0, 0);
 
         var cTitle = Text(controlsScreen, "Title", "CONTROLS", 48, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         SetTop(cTitle.rectTransform, new Vector2(840, 70), new Vector2(0, -20));
 
-        // Scroll view
         var scrollRt = NewRect("Scroll View", controlsScreen);
         SetTop(scrollRt, new Vector2(840, 360), new Vector2(0, -100));
         scrollRt.gameObject.AddComponent<Image>().color = FieldColor;
@@ -147,24 +160,64 @@ public static class VRGameMenuPrefabBuilder
 
         VRControlRow rowTemplate = BuildRowTemplate(content);
 
-        var back = MakeButton(controlsScreen, "Back Button", "BACK", new Vector2(300, 60), new Vector2(0, -478), SecondaryColor, 34);
+        var listBack = MakeButton(controlsScreen, "Back Button", "BACK", new Vector2(300, 60), new Vector2(0, -478), SecondaryColor, 34);
+
+        // ── Detail screen (the "Teleport" page layout) ──
+        var detail = NewRect("Detail Screen", canvasRt);
+        Stretch(detail, 0, 0, 0, 0);
+
+        var dHeader = Text(detail, "Header", "BASIC CONTROLS  ·  1/1", 24, new Color(0.85f, 0.86f, 0.9f), TextAlignmentOptions.Center);
+        SetTop(dHeader.rectTransform, new Vector2(840, 36), new Vector2(0, -22));
+
+        var dTitle = Text(detail, "Title", "Teleport", 54, Color.white, TextAlignmentOptions.Center);
+        SetTop(dTitle.rectTransform, new Vector2(840, 70), new Vector2(0, -62));
+
+        var illRt = NewRect("Illustration", detail);
+        SetTop(illRt, new Vector2(570, 240), new Vector2(40, -135));
+        var illImg = illRt.gameObject.AddComponent<Image>();
+        illImg.preserveAspect = true;
+        illImg.raycastTarget = false;
+
+        var dLabel = Text(detail, "Input Label", "Right Thumbstick", 24, new Color(0.9f, 0.9f, 0.95f), TextAlignmentOptions.Right);
+        SetTop(dLabel.rectTransform, new Vector2(170, 64), new Vector2(-340, -173));
+
+        var dInstruction = Text(detail, "Instruction", "Use the right thumbstick to teleport.", 30, Color.white, TextAlignmentOptions.Center);
+        SetTop(dInstruction.rectTransform, new Vector2(840, 44), new Vector2(0, -385));
+
+        var dHint = Text(detail, "Hint", "Push forward to aim, then release to jump.", 24, SoftText, TextAlignmentOptions.Center);
+        SetTop(dHint.rectTransform, new Vector2(840, 36), new Vector2(0, -430));
+
+        var prev = MakeButton(detail, "Previous Button", "PREVIOUS", new Vector2(240, 56), new Vector2(-300, -482), SecondaryColor, 28);
+        var detailBack = MakeButton(detail, "Back Button", "BACK", new Vector2(240, 56), new Vector2(0, -482), SecondaryColor, 28);
+        var next = MakeButton(detail, "Next Button", "NEXT", new Vector2(240, 56), new Vector2(300, -482), ControlsColor, 28);
 
         // ── Wire references ──
         menu.canvas = canvas;
         menu.mainScreen = main.gameObject;
         menu.controlsScreen = controlsScreen.gameObject;
+        menu.detailScreen = detail.gameObject;
         menu.playButton = play;
-        menu.pauseButton = pause;
         menu.controlsButton = controlsBtn;
-        menu.backButton = back;
-        menu.statusText = status;
+        menu.backButton = listBack;
         menu.scrollRect = scroll;
         menu.controlsContent = content;
         menu.rowTemplate = rowTemplate;
 
-        // Template stays hidden; Controls screen starts hidden (tick it on in the prefab to edit its layout).
+        menu.detailHeaderText = dHeader;
+        menu.detailTitle = dTitle;
+        menu.detailInputLabel = dLabel;
+        menu.detailInstruction = dInstruction;
+        menu.detailHint = dHint;
+        menu.detailIllustration = illImg;
+        menu.previousButton = prev;
+        menu.detailBackButton = detailBack;
+        menu.nextButton = next;
+
+        // Template stays hidden; list and detail screens start hidden
+        // (tick them on in the prefab to edit their layout).
         rowTemplate.gameObject.SetActive(false);
         controlsScreen.gameObject.SetActive(false);
+        detail.gameObject.SetActive(false);
 
         return root;
     }
@@ -172,7 +225,17 @@ public static class VRGameMenuPrefabBuilder
     static VRControlRow BuildRowTemplate(Transform parent)
     {
         var rowRt = NewRect("Row Template", parent);
-        rowRt.gameObject.AddComponent<Image>().color = RowColor;
+        var bg = rowRt.gameObject.AddComponent<Image>();
+        bg.color = RowColor;
+
+        var button = rowRt.gameObject.AddComponent<Button>();
+        button.targetGraphic = bg;
+        var cb = button.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.3f, 1.3f, 1.3f, 1f);
+        cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+        cb.selectedColor = Color.white;
+        button.colors = cb;
 
         var hlg = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
         hlg.padding = new RectOffset(14, 14, 10, 10);
@@ -188,13 +251,16 @@ public static class VRGameMenuPrefabBuilder
         var iconRt = NewRect("Icon", rowRt);
         var icon = iconRt.gameObject.AddComponent<Image>();
         icon.preserveAspect = true;
+        icon.raycastTarget = false;
         var iconLe = iconRt.gameObject.AddComponent<LayoutElement>();
         iconLe.preferredWidth = 56;
         iconLe.preferredHeight = 56;
 
         // Input badge
         var badgeRt = NewRect("Input Badge", rowRt);
-        badgeRt.gameObject.AddComponent<Image>().color = new Color(0.25f, 0.50f, 0.90f, 0.35f);
+        var badgeImg = badgeRt.gameObject.AddComponent<Image>();
+        badgeImg.color = new Color(0.25f, 0.50f, 0.90f, 0.35f);
+        badgeImg.raycastTarget = false;
         var badgeLe = badgeRt.gameObject.AddComponent<LayoutElement>();
         badgeLe.preferredWidth = 230;
         badgeLe.preferredHeight = 56;
@@ -215,10 +281,14 @@ public static class VRGameMenuPrefabBuilder
         blockRt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
         var action = Text(blockRt, "Action", "Action", 32, Color.white, TextAlignmentOptions.Left, FontStyles.Bold);
-        var description = Text(blockRt, "Description", "Description", 24,
-            new Color(0.75f, 0.78f, 0.85f), TextAlignmentOptions.Left);
+        var description = Text(blockRt, "Description", "Description", 24, SoftText, TextAlignmentOptions.Left);
+
+        // Chevron: shows the row can be opened
+        var chevron = Text(rowRt, "Chevron", ">", 40, Accent, TextAlignmentOptions.Center, FontStyles.Bold);
+        chevron.gameObject.AddComponent<LayoutElement>().preferredWidth = 30;
 
         var row = rowRt.gameObject.AddComponent<VRControlRow>();
+        row.button = button;
         row.icon = icon;
         row.input = input;
         row.action = action;
@@ -227,6 +297,22 @@ public static class VRGameMenuPrefabBuilder
     }
 
     // ───────────────────────── Helpers ─────────────────────────
+
+    /// <summary>Loads a PNG as a Sprite, switching its import type to Sprite if needed.</summary>
+    static Sprite LoadSprite(string path)
+    {
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer == null) return null;
+
+        if (importer.textureType != TextureImporterType.Sprite)
+        {
+            importer.textureType = TextureImporterType.Sprite;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
 
     static RectTransform NewRect(string name, Transform parent)
     {

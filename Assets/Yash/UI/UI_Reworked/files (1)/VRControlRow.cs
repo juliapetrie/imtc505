@@ -1,14 +1,24 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
-/// <summary>Fills one row of the Controls screen from a ControlEntry.</summary>
+/// <summary>One row of the Controls list. Pressing it opens that control's detail page.</summary>
 public class VRControlRow : MonoBehaviour
 {
+    public Button button;
     public Image icon;
     public TextMeshProUGUI input;
     public TextMeshProUGUI action;
     public TextMeshProUGUI description;
+
+    public void Init(int index, ControlEntry entry, UnityAction<int> onClicked)
+    {
+        Set(entry);
+        if (button == null) return;
+        button.onClick.RemoveAllListeners();
+        if (onClicked != null) button.onClick.AddListener(() => onClicked(index));
+    }
 
     public void Set(ControlEntry entry)
     {

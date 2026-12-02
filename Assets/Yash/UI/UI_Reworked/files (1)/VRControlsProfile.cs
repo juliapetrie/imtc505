@@ -13,20 +13,30 @@ public class ControlEntry
     public string actionName = "Action";
 
     [TextArea(1, 3)]
-    [Tooltip("Optional extra explanation shown under the action name.")]
+    [Tooltip("Main instruction, e.g. 'Use the right thumbstick to teleport.' Shown in the list and on the detail page.")]
     public string description = "";
 
-    [Tooltip("Optional icon (e.g. a controller button graphic).")]
+    [TextArea(1, 3)]
+    [Tooltip("Smaller second line on the detail page, e.g. 'Push forward to aim, then release to jump.'")]
+    public string hint = "";
+
+    [Tooltip("Optional small icon shown on the list row.")]
     public Sprite icon;
+
+    [Tooltip("Optional large picture shown on the detail page (e.g. controller + arrow).")]
+    public Sprite illustration;
 
     public ControlEntry() { }
 
-    public ControlEntry(string inputLabel, string actionName, string description = "", Sprite icon = null)
+    public ControlEntry(string inputLabel, string actionName, string description = "", string hint = "",
+        Sprite icon = null, Sprite illustration = null)
     {
         this.inputLabel = inputLabel;
         this.actionName = actionName;
         this.description = description;
+        this.hint = hint;
         this.icon = icon;
+        this.illustration = illustration;
     }
 }
 
