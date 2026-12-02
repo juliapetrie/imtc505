@@ -741,18 +741,7 @@ namespace Julia.Scripts
         {
             var arrow = new GameObject("Gold handshake arrow").AddComponent<SpriteRenderer>();
             arrow.transform.SetParent(transform, true);
-            var white = Texture2D.whiteTexture;
-            var sprite = Sprite.Create(white, new Rect(0, 0, white.width, white.height),
-                new Vector2(0.5f, 0f), white.height / 0.085f, 0, SpriteMeshType.FullRect);
-            // The pivot is at the downward tip. Sprite geometry is specified in texture pixels.
-            Vector2 Point(float x, float y) => new Vector2(x * white.width, y * white.height);
-            sprite.OverrideGeometry(new[]
-            {
-                Point(0.5f, 0f), Point(0.12f, 0.42f), Point(0.88f, 0.42f),
-                Point(0.37f, 0.42f), Point(0.37f, 1f), Point(0.63f, 1f), Point(0.63f, 0.42f)
-            }, new ushort[] { 0, 1, 2, 3, 4, 5, 3, 5, 6 });
-            arrow.sprite = sprite;
-            arrow.color = new Color(1f, 0.74f, 0.14f);
+            arrow.sprite = Resources.Load<Sprite>("GoldHandshakeArrow");
             return arrow;
         }
 
@@ -905,11 +894,6 @@ namespace Julia.Scripts
 
         private void OnDestroy()
         {
-            if (offerArrow)
-            {
-                Destroy(offerArrow.sprite);
-                Destroy(offerArrow.gameObject);
-            }
             if (_handGlowSphere) Destroy(_handGlowSphere.gameObject);
             if (_handGlowSphereMaterial) Destroy(_handGlowSphereMaterial);
             if (_palmGlow)

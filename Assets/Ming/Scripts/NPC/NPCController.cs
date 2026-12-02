@@ -244,6 +244,12 @@ public class NPCController : MonoBehaviour
         Vector3 feet = agent.nextPosition;
         feet.y -= agent.baseOffset;
         if (soles != null) feet.y = soles.Ground(feet.y);
+        if (targetSparkles && characterHead)
+        {
+            Vector3 center = targetSparkles.transform.position;
+            center.y = (feet.y + characterHead.position.y + 0.2f) * 0.5f;
+            targetSparkles.transform.position = center;
+        }
         if (finalEncounter || !trail) return;
         Vector3 step = feet - lastFootstep;
         step.y = 0f;
@@ -260,7 +266,6 @@ public class NPCController : MonoBehaviour
                     UnityEngine.Random.Range(2.1f, 2.8f), new Color(1f, 0.85f, 0.62f, 0.72f));
             }
         }
-
     }
 
     private void EmitTrailStar(Vector3 ground, float size, float lifetime, Color color)

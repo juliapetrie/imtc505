@@ -16,6 +16,8 @@ public sealed class CampusHelpMenu : MonoBehaviour
     private Coroutine hintTimer;
     private Vector2 hintPosition;
 
+    public bool IsOpen => panel && panel.activeSelf;
+
     private void Awake()
     {
         hintPosition = hud.ViewportPosition;
@@ -29,6 +31,7 @@ public sealed class CampusHelpMenu : MonoBehaviour
         panel.SetActive(false);
         hud.ViewportPosition = hintPosition;
         hud.gameObject.SetActive(true);
+        hud.enabled = true;
         hint.SetActive(true);
         help.Enable();
         hintTimer = StartCoroutine(HideHint());
@@ -38,7 +41,7 @@ public sealed class CampusHelpMenu : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(hintSeconds);
         hint.SetActive(false);
-        hud.gameObject.SetActive(false);
+        hud.enabled = false;
         hintTimer = null;
     }
 
@@ -54,7 +57,7 @@ public sealed class CampusHelpMenu : MonoBehaviour
         hintTimer = null;
         hint.SetActive(false);
         hud.ViewportPosition = new Vector2(0.5f, 0.48f);
-        hud.gameObject.SetActive(true);
+        hud.enabled = true;
         panel.SetActive(true);
         rays.SetMenuOpen(true, panel.layer);
     }
@@ -62,7 +65,8 @@ public sealed class CampusHelpMenu : MonoBehaviour
     public void Close()
     {
         panel.SetActive(false);
-        hud.gameObject.SetActive(false);
+        hint.SetActive(false);
+        hud.enabled = false;
         rays.SetMenuOpen(false, panel.layer);
     }
 

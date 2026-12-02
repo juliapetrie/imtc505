@@ -16,6 +16,9 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     [SerializeField] float bodyScale = 0.43f;
     [SerializeField] float torsoBackOffset = 0.12f;
     [SerializeField] float eyeAboveHeadBone = 0.10f;
+    [Tooltip("Optional lower-body walk cycle for stick locomotion.")]
+    [SerializeField] AnimationClip walkClip;
+    PlayerWalkingLegs walkingLegs;
 
     [SerializeField] GameObject articulatedLeftHand;
     [SerializeField] GameObject articulatedRightHand;
@@ -100,7 +103,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         center = default;
         inward = default;
         forward = default;
-        if (!showAvatar) return false;
+        if (!showAvatar || rightArm == null) return false;
         rightArm.GetPalmContact(out center, out inward, out forward);
         return true;
     }
@@ -117,7 +120,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             wrist = joint.position;
             return true;
         }
-        if (!showAvatar) return false;
+        if (!showAvatar || rightArm == null) return false;
         rightArm.GetHandSpan(out wrist, out tip);
         return true;
     }
@@ -189,6 +192,9 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
         if (handshakeHands != null)
             handshakeArms = LivingRoomArms.Create(this, handshakeHands);
+
+        if (walkClip && xrOrigin && body.TryGetComponent<Animator>(out var bodyAnimator))
+            walkingLegs = new PlayerWalkingLegs(bodyAnimator, walkClip, xrOrigin.Origin.transform);
 
         AlignPokeTip(leftController, leftArm);
         AlignPokeTip(rightController, rightArm);
@@ -414,6 +420,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         // Teleport moves the XR origin. Keep the model's standing pose on that floor.
         if (xrOrigin && xrOrigin.Origin) bodyPosition.y = xrOrigin.Origin.transform.position.y - soleOffset;
         body.transform.SetPositionAndRotation(bodyPosition, rotation);
+        walkingLegs?.Update(headset.forward, Time.deltaTime);
         // With articulated hands, each arm reaches for that hand's real wrist (behind the controller, and
         // moved when the hand rests on the decks or grips the door knob) so the forearm always meets it.
         // Lost when scripts are recompiled while playing: nothing left to pose.
@@ -448,6 +455,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void OnDestroy()
     {
+        walkingLegs?.Dispose();
         if (handshakeArms) Destroy(handshakeArms.gameObject);
         handshakeHands?.Dispose();
         if (body) Destroy(body);

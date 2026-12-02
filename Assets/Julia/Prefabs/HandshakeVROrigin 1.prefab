@@ -118,6 +118,7 @@ MonoBehaviour:
   bodyScale: 0.43
   torsoBackOffset: 0.12
   eyeAboveHeadBone: 0.1
+  walkClip: {fileID: 0}
   articulatedLeftHand: {fileID: 0}
   articulatedRightHand: {fileID: 0}
 --- !u!114 &531063076279167012
@@ -134,6 +135,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   room: {fileID: 0}
   eyeHeight: 1.71
+  heightOnly: 0
 --- !u!1 &8048196371963287437
 GameObject:
   m_ObjectHideFlags: 0
