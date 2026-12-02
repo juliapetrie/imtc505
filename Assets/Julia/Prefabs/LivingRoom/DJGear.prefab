@@ -6707,12 +6707,6 @@ MonoBehaviour:
   houseMusicVolume: 0.7
   crowdChatter: {fileID: 8300000, guid: 14ac40eac671f834faeb6b7ce2075872, type: 3}
   crowdChatterVolume: 0.1
-  airHorn:
-    source: 0
-    clip: {fileID: 8300000, guid: 56fadb80e02ac514585b9006325fa8ae, type: 3}
-  bassDrop:
-    source: 0
-    clip: {fileID: 8300000, guid: 89836ca22e269fc4caae32548fff8d94, type: 3}
   songChoices:
   - {fileID: 8300000, guid: 99c32bb8e5e94c8bbf19853ac38e449a, type: 3}
   - {fileID: 8300000, guid: 77831707285b431ea08d94f207eb40bb, type: 3}
@@ -6721,6 +6715,12 @@ MonoBehaviour:
   - {fileID: 6759572143807214875}
   - {fileID: 7256197270340005226}
   - {fileID: 6239963653038642037}
+  airHorn:
+    source: 0
+    clip: {fileID: 8300000, guid: 56fadb80e02ac514585b9006325fa8ae, type: 3}
+  bassDrop:
+    source: 0
+    clip: {fileID: 8300000, guid: 89836ca22e269fc4caae32548fff8d94, type: 3}
   roomModel: {fileID: 0}
   exteriorWindowPanes:
   - {fileID: 0}
