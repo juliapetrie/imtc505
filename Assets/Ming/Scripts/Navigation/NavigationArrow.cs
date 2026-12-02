@@ -13,18 +13,25 @@ public class NavigationArrow : MonoBehaviour
     public float heightOffset = 1.25f;
     [Min(0.1f)] public float rotationSmooth = 9f;
 
+    private Renderer[] arrowRenderers;
+    private bool visible = true;
+
+    private void Awake()
+    {
+        arrowRenderers = GetComponentsInChildren<Renderer>(true);
+    }
+
     private void LateUpdate()
     {
         if (player == null || manager == null) return;
 
         NPCController target = manager.CurrentTarget;
-        if (target == null)
+        if (visible != (target != null))
         {
-            // Finished: hide the arrow.
-            foreach (Renderer renderer in GetComponentsInChildren<Renderer>())
-                renderer.enabled = false;
-            return;
+            visible = target != null;
+            foreach (var part in arrowRenderers) part.enabled = visible;
         }
+        if (!target) return;
 
         Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;

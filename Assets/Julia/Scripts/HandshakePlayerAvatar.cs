@@ -24,6 +24,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     internal Transform LeftController => leftController;
     internal Transform RightController => rightController;
+    internal Transform MenuRayOrigin(int side) => handshakeHands?.MenuRayOrigin(side);
     /// <summary>Set when another script draws the player's hands; the avatar then hides its own.</summary>
     internal bool ExternalHands { get; set; }
     /// <summary>Set when another script draws the whole player body; this avatar's body is then hidden.</summary>
@@ -108,7 +109,6 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     {
         wrist = default;
         tip = default;
-        if (!showAvatar) return false;
         if (handshakeHands != null)
         {
             if (!handshakeHands.TryGetWristFrame(1, out Transform joint, out _, out _) ||
@@ -117,6 +117,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             wrist = joint.position;
             return true;
         }
+        if (!showAvatar) return false;
         rightArm.GetHandSpan(out wrist, out tip);
         return true;
     }
@@ -136,13 +137,19 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
     {
         xrOrigin = GetComponentInChildren<XROrigin>();
         if (xrOrigin) HideLocomotionVisuals();
-        if (!headset || !leftController || !rightController || !rightHandModel)
+        if (!headset || !leftController || !rightController)
         {
-            Debug.LogWarning("Assign the headset, controllers, and right-hand model on the player avatar.", this);
+            Debug.LogWarning("Assign the headset and both controllers on the player avatar.", this);
             return;
         }
 
-        rightHandModel.gameObject.SetActive(false);
+        if (rightHandModel) rightHandModel.gameObject.SetActive(false);
+        if (articulatedLeftHand && articulatedRightHand && !ExternalHands)
+        {
+            handshakeHands = new LivingRoomHands(articulatedLeftHand, articulatedRightHand, leftController, rightController);
+            ExternalHands = true;
+            UseSkinMaterial(handshakeHands.Skin);
+        }
         if (!bodyModel)
         {
             ShowFallbackHands();
@@ -180,13 +187,8 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
             return;
         }
 
-        if (articulatedLeftHand && articulatedRightHand && !ExternalHands)
-        {
-            handshakeHands = new LivingRoomHands(articulatedLeftHand, articulatedRightHand, leftController, rightController);
-            ExternalHands = true;
-            UseSkinMaterial(handshakeHands.Skin);
+        if (handshakeHands != null)
             handshakeArms = LivingRoomArms.Create(this, handshakeHands);
-        }
 
         AlignPokeTip(leftController, leftArm);
         AlignPokeTip(rightController, rightArm);
@@ -224,6 +226,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
 
     void ShowFallbackHands()
     {
+        if (ExternalHands || !rightHandModel) return;
         rightHandModel.gameObject.SetActive(true);
         // Reflect the existing hand in controller space, including its alignment offset.
         var mirror = new GameObject("PlayerHand.L");

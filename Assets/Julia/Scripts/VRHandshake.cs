@@ -130,6 +130,10 @@ namespace Julia.Scripts
         private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk In Place");
         private static readonly int GreetingState = Animator.StringToHash("Base Layer.Greeting Idle");
         private Transform playerHead;
+        public event System.Action HandshakeFinished;
+        private NPCController movement;
+        private bool idlePose;
+        private SpriteRenderer offerArrow;
         private bool greeting;
         private bool reaching;
         private float offerTime;
@@ -178,6 +182,7 @@ namespace Julia.Scripts
 
         private void Start()
         {
+            movement = GetComponentInParent<NPCController>();
             if (!armIK && TryGetComponent(out Animator animator) && animator.isHuman && !BindHumanoidArm(animator))
             {
                 Debug.LogError("Unable to bind the humanoid right arm for the handshake.", this);
@@ -248,14 +253,24 @@ namespace Julia.Scripts
             float range = greeting ? 1.65f : 1.4f;
             bool nearby = toHead.sqrMagnitude <= range * range &&
                 Vector3.Dot(front, toHead.normalized) >= (greeting ? 0.35f : 0.5f);
-            if (greeting != nearby)
+            greeting = movement ? movement.State == NPCController.NPCState.WaitingForInteraction : nearby;
+            bool standing = greeting || (movement && movement.TurningToLeave);
+            if (idlePose != standing)
             {
-                greeting = nearby;
-                walkingAnimator.CrossFadeInFixedTime(greeting ? GreetingState : WalkState, GreetingBlendDuration, 0);
+                idlePose = standing;
+                if (movement && movement.IsFinalEncounter)
+                    walkingAnimator.speed = standing ? 1f : movement.WalkPlaybackSpeed;
+                walkingAnimator.CrossFadeInFixedTime(standing ? GreetingState : WalkState, GreetingBlendDuration, 0);
             }
 
             // Measure the controller, so the visual palm snap cannot keep a withdrawn hand in reach.
             Vector3 extension = hand - playerHead.position;
+            if (movement)
+            {
+                // Navigation has already confirmed the approach. Offer the palm as soon as the NPC stops.
+                reaching = greeting;
+                return;
+            }
             bool extended = greeting && extension.y > -0.65f &&
                 Vector3.Dot(extension, -toHead.normalized) > (reaching ? 0.22f : 0.34f) &&
                 Vector3.Distance(hand, armIK.data.root.position) <= armLength + (reaching ? 0.38f : 0.22f);
@@ -316,7 +331,7 @@ namespace Julia.Scripts
 
             if (!_shaking && !activeHandshake &&
                 gripping && (!walkingAnimator || reaching) && !_palmHoldBroken &&
-                distance <= startDistance)
+                distance <= (movement ? Mathf.Min(startDistance, 0.20f) : startDistance))
             {
                 activeHandshake = this;
                 _shaking = true;
@@ -337,7 +352,9 @@ namespace Julia.Scripts
             }
 
             if (_shaking &&
-                (!gripping || _palmHoldBroken || distance > releaseDistance || (walkingAnimator && !_hasConnected && !reaching)))
+                (!gripping || _palmHoldBroken || distance > releaseDistance ||
+                 (movement && movement.State != NPCController.NPCState.WaitingForInteraction) ||
+                 (walkingAnimator && !_hasConnected && !reaching)))
             {
                 activeHandshake = null;
                 _shaking = false;
@@ -346,18 +363,37 @@ namespace Julia.Scripts
                 if (_hasConnected && enableHaptics)
                 {
                     SendHaptic(
-                        releaseHapticStrength,
-                        releaseHapticDuration
+                        movement && movement.IsFinalEncounter ? 1f : releaseHapticStrength,
+                        movement && movement.IsFinalEncounter ? 0.45f : releaseHapticDuration
                     );
                 }
 
+                if (_hasConnected) HandshakeFinished?.Invoke();
                 if (showDebugLogs)
                     Debug.Log("Handshake ended", this);
             }
 
             TurnBodyTowardGrip(gripPoint.position);
 
-            if (_shaking)
+            bool offeringHand = movement && reaching && !_palmHoldBroken;
+            if (offeringHand && !_shaking)
+            {
+                var chain = armIK.data;
+                Vector3 offerForward = transform.forward;
+                Vector3 offer = chain.root.position + armLength *
+                    (offerForward * 0.77f - Vector3.up * 0.42f + transform.right * 0.05f);
+                if (armIK.weight <= 0f)
+                    ikTarget.SetPositionAndRotation(npcPalm.position, npcPalm.rotation);
+                float ease = 1f - Mathf.Exp(-4f * Time.deltaTime);
+                ikTarget.position = Vector3.Lerp(ikTarget.position, offer, ease);
+                if (_hasNpcPalmFrame)
+                    ikTarget.rotation = Quaternion.Slerp(ikTarget.rotation,
+                        Quaternion.LookRotation(offerForward, -transform.right) * _npcPalmFrameOffset, ease);
+                if (chain.hint)
+                    chain.hint.position = chain.root.position + armLength *
+                        (0.35f * transform.right - 0.6f * Vector3.up);
+            }
+            else if (_shaking)
             {
                 if (armIK.weight <= 0f)
                     ikTarget.SetPositionAndRotation(npcPalm.position, npcPalm.rotation);
@@ -408,7 +444,7 @@ namespace Julia.Scripts
                     }
                 }
 
-                if (walkingAnimator && !_hasConnected)
+                if (walkingAnimator && (!_shaking || !_hasConnected))
                 {
                     Vector3 shoulder = armIK.data.root.position;
                     Vector3 shoulderToWrist = desiredPosition - shoulder;
@@ -477,12 +513,12 @@ namespace Julia.Scripts
                 ikTarget.localRotation = _restTargetRotation;
             }
 
-            float desiredWeight = _shaking ? 1f : 0f;
+            float desiredWeight = (_shaking || offeringHand) ? 1f : 0f;
 
             armIK.weight = Mathf.MoveTowards(
                 armIK.weight,
                 desiredWeight,
-                blendSpeed * Time.deltaTime
+                (offeringHand && !_shaking ? 1.1f : blendSpeed) * Time.deltaTime
             );
 
             _wasGripping = gripping;
@@ -662,6 +698,7 @@ namespace Julia.Scripts
                 var right = armIK.data;
                 RelaxGreetingArm(right.root, right.mid, right.tip, 1f, greetingArmBlend * (1f - armIK.weight));
             }
+            UpdateOfferArrow();
             UpdatePalmGlow();
             if (!_npcFingers || _knuckleCurlAxis.sqrMagnitude < 0.001f) return;
             bool closing = _shaking && _closingGrip;
@@ -681,6 +718,42 @@ namespace Julia.Scripts
             _npcKnuckles.localRotation = _knuckleRest * Quaternion.AngleAxis(18f * _gripBlend, _knuckleCurlAxis);
             _npcFingers.localRotation = _fingerRest * Quaternion.AngleAxis(36f * _gripBlend, _fingerCurlAxis);
 
+        }
+
+        private void UpdateOfferArrow()
+        {
+            bool visible = movement && playerHead && npcPalm && movement.State == NPCController.NPCState.WaitingForInteraction &&
+                reaching && !_shaking && !_palmHoldBroken && armIK && armIK.weight > 0.45f;
+            if (!visible)
+            {
+                if (offerArrow) offerArrow.enabled = false;
+                return;
+            }
+            if (!offerArrow) offerArrow = CreateGoldArrow();
+            offerArrow.enabled = true;
+            Vector3 palm = npcPalm.position + npcPalm.rotation * _npcPalmCenterOffset;
+            Vector3 face = Vector3.ProjectOnPlane(playerHead.position - palm, Vector3.up);
+            offerArrow.transform.position = palm + Vector3.up * 0.09f;
+            if (face.sqrMagnitude > 0.0001f) offerArrow.transform.rotation = Quaternion.LookRotation(face);
+        }
+
+        private SpriteRenderer CreateGoldArrow()
+        {
+            var arrow = new GameObject("Gold handshake arrow").AddComponent<SpriteRenderer>();
+            arrow.transform.SetParent(transform, true);
+            var white = Texture2D.whiteTexture;
+            var sprite = Sprite.Create(white, new Rect(0, 0, white.width, white.height),
+                new Vector2(0.5f, 0f), white.height / 0.085f, 0, SpriteMeshType.FullRect);
+            // The pivot is at the downward tip. Sprite geometry is specified in texture pixels.
+            Vector2 Point(float x, float y) => new Vector2(x * white.width, y * white.height);
+            sprite.OverrideGeometry(new[]
+            {
+                Point(0.5f, 0f), Point(0.12f, 0.42f), Point(0.88f, 0.42f),
+                Point(0.37f, 0.42f), Point(0.37f, 1f), Point(0.63f, 1f), Point(0.63f, 0.42f)
+            }, new ushort[] { 0, 1, 2, 3, 4, 5, 3, 5, 6 });
+            arrow.sprite = sprite;
+            arrow.color = new Color(1f, 0.74f, 0.14f);
+            return arrow;
         }
 
         private void UpdatePalmGlow()
@@ -809,6 +882,7 @@ namespace Julia.Scripts
 
         private void OnDisable()
         {
+            if (offerArrow) offerArrow.enabled = false;
             if (handSparkles) Destroy(handSparkles.gameObject);
             if (activeHandshake == this) activeHandshake = null;
             if (walkingAnimator && greeting && walkingAnimator.isActiveAndEnabled)
@@ -831,6 +905,11 @@ namespace Julia.Scripts
 
         private void OnDestroy()
         {
+            if (offerArrow)
+            {
+                Destroy(offerArrow.sprite);
+                Destroy(offerArrow.gameObject);
+            }
             if (_handGlowSphere) Destroy(_handGlowSphere.gameObject);
             if (_handGlowSphereMaterial) Destroy(_handGlowSphereMaterial);
             if (_palmGlow)

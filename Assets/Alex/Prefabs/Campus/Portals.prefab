@@ -273,7 +273,7 @@ PrefabInstance:
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Value
       value: 
-      objectReference: {fileID: 8900000, guid: bbcb0cd4893d165498189d37ace87df8, type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Overridden
       value: 1
@@ -416,7 +416,7 @@ PrefabInstance:
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Value
       value: 
-      objectReference: {fileID: 8900000, guid: bbcb0cd4893d165498189d37ace87df8, type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Overridden
       value: 1
@@ -595,7 +595,7 @@ PrefabInstance:
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Value
       value: 
-      objectReference: {fileID: 8900000, guid: bbcb0cd4893d165498189d37ace87df8, type: 3}
+      objectReference: {fileID: 0}
     - target: {fileID: 258892140679713169, guid: e85384c5ff3e9ea43a3147864780c1fd, type: 3}
       propertyPath: m_PropertySheet.m_NamedObject.m_Array.Array.data[0].m_Overridden
       value: 1

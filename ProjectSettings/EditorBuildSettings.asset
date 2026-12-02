@@ -32,6 +32,18 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Alex/Scenes/Alex_Courtyard.unity
     guid: 7b3617ac46d485c48a0b1ddc6505bab8
+  - enabled: 1
+    path: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final.unity
+    guid: a2f350af080882b4eb26d0ceca5f6bdc
+  - enabled: 1
+    path: Assets/Alex/Scenes/FINALSCENESETUP/Basketball_FINAL.unity
+    guid: 3f50e4a748436a849a1d9f434fe1815f
+  - enabled: 1
+    path: Assets/Alex/Scenes/FINALSCENESETUP/LivingRoom_FINAL.unity
+    guid: 8d85ae3e059860a46ab353fa061c1982
+  - enabled: 1
+    path: Assets/Alex/Scenes/Marshmallow/Alex_Marshmallow.unity
+    guid: be48b27947ce9134585743a54cd52b78
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

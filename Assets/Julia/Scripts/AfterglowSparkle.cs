@@ -85,6 +85,8 @@ public sealed class AfterglowSparkle : MonoBehaviour
     private bool touched;
     private bool handTouching;      // TouchOnly: a hand is within touchDistance right now
 
+    public static event System.Action<AfterglowSparkle> ObjectTouched;
+
     private bool Unlocked => ignoreRequirement || GameState.MemoriesCompleted >= requiredMemories;
 
     /// <summary>Sparkle any object, adding the component if it isn't there yet.</summary>
@@ -130,6 +132,7 @@ public sealed class AfterglowSparkle : MonoBehaviour
         host.SetActive(false);
         host.transform.position = center;
         var sparkle = host.AddComponent<AfterglowSparkle>();
+        sparkle.requiredMemories = 0;
         sparkle.trigger = Trigger.ScriptOnly;
         sparkle.materialOverride = material;
         sparkle.linger = false;
@@ -147,6 +150,38 @@ public sealed class AfterglowSparkle : MonoBehaviour
         var main = system.main;
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.85f);
+        return sparkle;
+    }
+
+    internal static AfterglowSparkle CreateForNpcTarget(Transform npc, Transform head, Material material, bool finale = false)
+    {
+        var host = new GameObject("Active NPC Afterglow");
+        host.SetActive(false);
+        host.transform.SetParent(npc, false);
+        // The agent pivot is at the feet. Size the shell for this character's rig.
+        float height = head ? npc.InverseTransformPoint(head.position).y + 0.2f : 1.8f;
+        height = Mathf.Max(0.5f, height);
+        host.transform.localPosition = Vector3.up * (height * 0.5f);
+        var sparkle = host.AddComponent<AfterglowSparkle>();
+        sparkle.requiredMemories = 0;
+        sparkle.trigger = Trigger.ScriptOnly;
+        sparkle.materialOverride = material;
+        sparkle.linger = finale;
+        sparkle.starSize = finale ? 0.12f : 0.065f;
+        sparkle.starsPerSecond = 24f;
+        sparkle.burstOnTouch = finale ? 86 : 14;
+        host.SetActive(true);
+
+        var system = sparkle.emitters[0].system;
+        var shape = system.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 1f;
+        shape.radiusThickness = 0f;
+        shape.scale = new Vector3(height * 0.39f, height * 0.5f + 0.04f, height * 0.30f);
+        var main = system.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        if (finale) sparkle.Ignite();
+        else sparkle.Hold();
         return sparkle;
     }
 
@@ -219,6 +254,13 @@ public sealed class AfterglowSparkle : MonoBehaviour
         handTouching = false;
     }
 
+    internal void PaintWithRay()
+    {
+        if (!Unlocked) return;
+        Ignite();
+        ObjectTouched?.Invoke(this);
+    }
+
     private void OnHoverEntered(HoverEnterEventArgs _) => Hold();
     private void OnHoverExited(HoverExitEventArgs _) => Release();
     private void OnSelectEntered(SelectEnterEventArgs _) => Hold();
@@ -243,7 +285,11 @@ public sealed class AfterglowSparkle : MonoBehaviour
         if (trigger != Trigger.TouchOnly || interactable == null) return;
         bool touching = HandWithinReach(interactable.interactorsHovering)
                         || HandWithinReach(interactable.interactorsSelecting);
-        if (touching && !handTouching) Hold();
+        if (touching && !handTouching)
+        {
+            Hold();
+            ObjectTouched?.Invoke(this);
+        }
         else if (!touching && handTouching) Release();
         handTouching = touching;
     }
@@ -335,6 +381,23 @@ public sealed class AfterglowSparkle : MonoBehaviour
 
     private ParticleSystem CreateSystem(Transform parent, float size, float share)
     {
+        return CreateStarEmitter(parent, size, Mathf.CeilToInt(fullRate * share * 3.5f) + 16,
+            coreColor, tipColor, materialOverride);
+    }
+
+    internal static ParticleSystem CreateTrailEmitter(Transform parent, Material material)
+    {
+        var system = CreateStarEmitter(parent, 0.085f, 300, Color.white, Color.white, material);
+        system.gameObject.name = "NPC trail sparkles";
+        var shape = system.shape;
+        shape.enabled = false;
+        system.Play();
+        return system;
+    }
+
+    private static ParticleSystem CreateStarEmitter(Transform parent, float size, int capacity,
+        Color coreColor, Color tipColor, Material materialOverride)
+    {
         var host = new GameObject("Afterglow sparkles");
         host.transform.SetParent(parent, false);
         var system = host.AddComponent<ParticleSystem>();
@@ -349,7 +412,7 @@ public sealed class AfterglowSparkle : MonoBehaviour
         main.startSpeed = 0f;
         main.startSize = new ParticleSystem.MinMaxCurve(size * 0.45f, size);
         main.startColor = new ParticleSystem.MinMaxGradient(coreColor, tipColor);
-        main.maxParticles = Mathf.CeilToInt(fullRate * share * 3.5f) + 16;
+        main.maxParticles = capacity;
 
         var emission = system.emission;
         emission.rateOverTime = 0f;
@@ -362,7 +425,7 @@ public sealed class AfterglowSparkle : MonoBehaviour
         velocity.y = new ParticleSystem.MinMaxCurve(size * 0.25f, size * 0.6f);
         velocity.z = new ParticleSystem.MinMaxCurve(0f, 0f);
 
-        // Twinkle: fade in and out, swelling as it peaks (sin² pulse).
+        // Twinkle: fade in and out, swelling as it peaks (sinÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â² pulse).
         var color = system.colorOverLifetime;
         color.enabled = true;
         var pulse = new Gradient();

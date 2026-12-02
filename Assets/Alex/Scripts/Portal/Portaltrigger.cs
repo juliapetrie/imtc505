@@ -16,7 +16,7 @@ using UnityEngine;
 public class PortalTrigger : MonoBehaviour
 {
     [Header("Where to go")]
-    public string sceneToLoad;
+    [PortalScene] public string sceneToLoad;
     public float fadeDuration = 1.5f;
 
     [Header("Leaving the campus")]

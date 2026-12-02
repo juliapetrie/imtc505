@@ -772,3 +772,18 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1654582477894830162, guid: fc415efa1aeea4c4ba91965a0011e149, type: 3}
   m_PrefabInstance: {fileID: 6434081568886826365}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &1927600014 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5917401297633360669, guid: fc415efa1aeea4c4ba91965a0011e149, type: 3}
+  m_PrefabInstance: {fileID: 6434081568886826365}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1927600024 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5917401297633360669, guid: fc415efa1aeea4c4ba91965a0011e149, type: 3}
+  m_PrefabInstance: {fileID: 3017548580271080179}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1927600034 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5917401297633360669, guid: fc415efa1aeea4c4ba91965a0011e149, type: 3}
+  m_PrefabInstance: {fileID: 4130554161756516282}
+  m_PrefabAsset: {fileID: 0}

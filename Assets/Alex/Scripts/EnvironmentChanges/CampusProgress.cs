@@ -97,6 +97,8 @@ public class CampusProgress : MonoBehaviour
 
     [Header("Things that appear at a stage")]
     public StageObject[] stageObjects;
+    public int RevealedStage { get; private set; } = -1;
+    public event Action<int> OnStageRevealed;
 
     [Header("Spatial spread")]
     [Tooltip("Where the change starts. Leave empty to use the portal you last used (or, when testing, where the camera is).")]
@@ -247,7 +249,7 @@ public class CampusProgress : MonoBehaviour
 
         // Start on the look the player last saw.
         Apply(stages[from], stages[from], 0f, 0f);
-        SetStageObjects(from);
+        SetStageObjects(from, revealStage: from == target);
 
         // Testing with Debug Stage never changes the saved progress.
         bool save = debugStage < 0;
@@ -321,7 +323,7 @@ public class CampusProgress : MonoBehaviour
         RecalculateDistances();
 
         Apply(stages[from], stages[from], 0f, 0f);
-        SetStageObjects(from);
+        SetStageObjects(from, revealStage: false);
         StartCoroutine(Transition(from, to, 0f, false));
     }
 
@@ -688,8 +690,14 @@ public class CampusProgress : MonoBehaviour
 
     // ---------------------------------------------------------------- stage objects
 
-    void SetStageObjects(int stage)
+    void SetStageObjects(int stage, bool revealStage = true)
     {
+        int revealed = revealStage ? stage : -1;
+        if (RevealedStage != revealed)
+        {
+            RevealedStage = revealed;
+            OnStageRevealed?.Invoke(revealed);
+        }
         if (stageObjects == null) return;
         foreach (var so in stageObjects)
             if (so != null && so.target != null)

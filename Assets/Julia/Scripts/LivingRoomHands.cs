@@ -25,11 +25,13 @@ internal sealed class LivingRoomHands
     private sealed class Hand
     {
         public GameObject root;
+        public bool followsAssignedController;
         public Transform palm;
         public Transform wrist;
         public Transform middleKnuckle;
         public Transform thumbBase;
         public Transform indexTip;
+        public Transform menuRayOrigin;
         public UnityEngine.XR.Interaction.Toolkit.Interactors.XRPokeInteractor poke;
         public readonly Transform[,] joints = new Transform[4, 3];
         public readonly Quaternion[,] rest = new Quaternion[4, 3];
@@ -85,11 +87,13 @@ internal sealed class LivingRoomHands
             if (model == null || controller == null)
                 continue;
             hands[side] = Build(model, controller, side);
+            hands[side].followsAssignedController = (side == 0 ? leftController : rightController) != null;
         }
         LivingRoomInput.Hands = this;
     }
 
     internal bool Ready => hands[0] != null || hands[1] != null;
+    internal Transform MenuRayOrigin(int side) => hands[side]?.menuRayOrigin;
     internal Material Skin => skin;
 
     /// <summary>Shows or hides the articulated hand meshes (they keep tracking either way).</summary>
@@ -341,6 +345,7 @@ internal sealed class LivingRoomHands
         hand.poke = controller.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.XRPokeInteractor>(true);
         foreach (var renderer in hand.root.GetComponentsInChildren<Renderer>(true))
         {
+            renderer.enabled = true;
             renderer.sharedMaterial = skin;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (renderer is SkinnedMeshRenderer skinned)
@@ -388,6 +393,16 @@ internal sealed class LivingRoomHands
             hand.root.transform.localRotation = rootInController.rotation;
         }
         hand.restLocal = hand.root.transform.localPosition;
+        // Point along the authored index finger. Keep the origin on the palm so
+        // pulling the trigger to click cannot curl the beam away from its target.
+        if (hand.palm && hand.joints[0, 0] && hand.indexTip)
+        {
+            hand.menuRayOrigin = new GameObject("Menu Ray Origin").transform;
+            hand.menuRayOrigin.SetParent(hand.palm, false);
+            Vector3 knuckle = hand.joints[0, 0].position;
+            hand.menuRayOrigin.SetPositionAndRotation(knuckle,
+                Quaternion.LookRotation(hand.indexTip.position - knuckle, hand.palm.up));
+        }
         foreach (string point in new[] { "Wrist", "Palm", "IndexTip", "MiddleTip", "RingTip", "LittleTip", "ThumbTip",
                      "IndexIntermediate", "MiddleIntermediate" })
         {
@@ -404,7 +419,9 @@ internal sealed class LivingRoomHands
             Hand hand = hands[side];
             if (hand == null || hand.root == null)
                 continue;
-            bool tracked = LivingRoomInput.IsTracked(side);
+            // The XR rig enables its controller objects when controller input is active.
+            // An explicitly parented model already inherits that visibility.
+            bool tracked = hand.followsAssignedController || LivingRoomInput.IsTracked(side);
             if (hand.root.activeSelf != tracked)
                 hand.root.SetActive(tracked);
             if (!tracked)

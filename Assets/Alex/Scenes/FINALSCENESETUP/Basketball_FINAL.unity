@@ -3511,6 +3511,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: sceneToLoad
+      value: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final
+      objectReference: {fileID: 0}
+    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: saveReturnPoint
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

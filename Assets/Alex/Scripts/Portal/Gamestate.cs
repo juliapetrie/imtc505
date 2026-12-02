@@ -15,6 +15,8 @@ public static class GameState
     static readonly HashSet<string> completedMemories = new HashSet<string>();
 
     /// <summary>0, 1, 2 or 3. The main progress marker.</summary>
+    public static bool FinalHandshakeCompleted { get; set; }
+
     public static int MemoriesCompleted => completedMemories.Count;
 
     /// <summary>0 to 1, handy for lerping values (fog, colours, particle counts).</summary>
@@ -89,6 +91,7 @@ public static class GameState
     public static void Reset()
     {
         completedMemories.Clear();
+        FinalHandshakeCompleted = false;
         portalPlacements.Clear();
         LastCompletedMemoryId = null;
         AppliedStage = 0;

@@ -1,0 +1,44 @@
+[1mdiff --git a/Assets/Julia/Scripts/AfterglowSparkle.cs b/Assets/Julia/Scripts/AfterglowSparkle.cs[m
+[1mindex 4da1099..bf32e2e 100644[m
+[1m--- a/Assets/Julia/Scripts/AfterglowSparkle.cs[m
+[1m+++ b/Assets/Julia/Scripts/AfterglowSparkle.cs[m
+[36m@@ -92,39 +92,6 @@[m [mpublic void Ignite()[m
+             emitter.system.Emit(Mathf.CeilToInt(burst * emitter.share));[m
+     }[m
+ [m
+[31m-    // Keep the stars in hand space so they follow the clasp through the shake.[m
+[31m-    internal static AfterglowSparkle CreateForHandshake(Vector3 center, Material material)[m
+[31m-    {[m
+[31m-        var host = new GameObject("Handshake Afterglow");[m
+[31m-        host.SetActive(false);[m
+[31m-        host.transform.position = center;[m
+[31m-        var sparkle = host.AddComponent<AfterglowSparkle>();[m
+[31m-        sparkle.trigger = Trigger.ScriptOnly;[m
+[31m-        sparkle.materialOverride = material;[m
+[31m-        sparkle.linger = false;[m
+[31m-        sparkle.glowSeconds = 0f;[m
+[31m-        sparkle.fadeSeconds = 0.18f;[m
+[31m-        sparkle.starSize = 0.014f;[m
+[31m-        sparkle.starsPerSecond = 72f;[m
+[31m-        sparkle.burstOnTouch = 28;[m
+[31m-        host.SetActive(true);[m
+[31m-[m
+[31m-        var system = sparkle.emitters[0].system;[m
+[31m-        var shape = system.shape;[m
+[31m-        shape.radius = 0.12f;[m
+[31m-        shape.radiusThickness = 0.35f;[m
+[31m-        var main = system.main;[m
+[31m-        main.simulationSpace = ParticleSystemSimulationSpace.Local;[m
+[31m-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.85f);[m
+[31m-        return sparkle;[m
+[31m-    }[m
+[31m-[m
+[31m-    internal void SetHandshakeHeld(bool held)[m
+[31m-    {[m
+[31m-        if (held && activeHolds == 0) Hold();[m
+[31m-        else if (!held && activeHolds > 0) Release();[m
+[31m-    }[m
+[31m-[m
+     private void Awake()[m
+     {[m
+         Build();[m

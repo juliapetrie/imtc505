@@ -68,6 +68,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7bf1fe09168731b47b9d87e92e469dc6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NPCController
+  targetSparkleMaterial: {fileID: 2100000, guid: 230e51e8547f820469441273fff8660e, type: 2}
+  capsuleRenderer: {fileID: 5917401297633360669}
   wanderRadius: 5
   wanderWait: 2
   detectionDistance: 5

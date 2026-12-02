@@ -133,7 +133,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: sceneToLoad
-      value: Courtyard_Final
+      value: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final
       objectReference: {fileID: 0}
     - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: saveReturnPoint
@@ -214,6 +214,10 @@ PrefabInstance:
     - target: {fileID: 8548324200776587527, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: m_CastShadows
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: memoryId
+      value: Memory_2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
