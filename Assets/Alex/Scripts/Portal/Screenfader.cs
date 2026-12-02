@@ -96,7 +96,23 @@ public class ScreenFader : MonoBehaviour
         }
         SetAlpha(targetAlpha);
     }
-
+    static int FindBuildIndex(string s)
+    {
+        int i = UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(s);
+        if (i >= 0) return i;
+        if (!s.EndsWith(".unity"))
+        {
+            i = UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(s + ".unity");
+            if (i >= 0) return i;
+        }
+        string wanted = System.IO.Path.GetFileNameWithoutExtension(s);
+        for (int n = 0; n < SceneManager.sceneCountInBuildSettings; n++)
+        {
+            string p = UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex(n);
+            if (System.IO.Path.GetFileNameWithoutExtension(p) == wanted) return n;
+        }
+        return -1;
+    }
     /// <summary>
     /// Call this from other scripts. The coroutine runs on the fader, which
     /// survives scene loads (a coroutine on the portal would die with its scene).
@@ -112,7 +128,8 @@ public class ScreenFader : MonoBehaviour
         yield return FadeTo(1f, duration);
 
         DetachFromCamera();
-        var op = SceneManager.LoadSceneAsync(sceneName);
+        int buildIndex = FindBuildIndex(sceneName);
+        var op = buildIndex >= 0 ? SceneManager.LoadSceneAsync(buildIndex) : null;
         if (op == null)
         {
             // Scene name is wrong or the scene isn't in Build Settings.

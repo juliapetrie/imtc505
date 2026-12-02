@@ -76,7 +76,7 @@ VisualEffect:
       m_Array: []
     m_NamedObject:
       m_Array:
-      - m_Value: {fileID: 8900000, guid: 6df21a202f8ad8b4aa00a592bc70b973, type: 3}
+      - m_Value: {fileID: 0}
         m_Name: OthersideCubemap
         m_Overridden: 1
     m_Bool:

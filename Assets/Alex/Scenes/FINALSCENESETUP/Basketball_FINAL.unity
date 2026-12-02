@@ -3413,7 +3413,7 @@ PrefabInstance:
       objectReference: {fileID: 608564767}
     - target: {fileID: 5543619267570739084, guid: ceddc6f842e660d469ea8748f364be8b, type: 3}
       propertyPath: startHidden
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7623194620904027406, guid: ceddc6f842e660d469ea8748f364be8b, type: 3}
       propertyPath: m_Name
@@ -3467,10 +3467,38 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: sceneToLoad
+      value: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final
+      objectReference: {fileID: 0}
+    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: saveReturnPoint
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3643512030059571850, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: m_Name
       value: PortalBasketball
       objectReference: {fileID: 0}
+    - target: {fileID: 4710750959432174524, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: showStageAfterThisMemory
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4710750959432174524, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: 'cubemapPerStage.Array.data[0]'
+      value: 
+      objectReference: {fileID: 8900000, guid: e1d3c334a01f7e3439e385a8a7d72322, type: 3}
+    - target: {fileID: 4710750959432174524, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: 'cubemapPerStage.Array.data[1]'
+      value: 
+      objectReference: {fileID: 8900000, guid: 151b347d19a2cfd49b3d31a9bd782f61, type: 3}
+    - target: {fileID: 4710750959432174524, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: 'cubemapPerStage.Array.data[2]'
+      value: 
+      objectReference: {fileID: 8900000, guid: 65e5dfd37bc3e494ebb4c2d72973cc8e, type: 3}
+    - target: {fileID: 4710750959432174524, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
+      propertyPath: 'cubemapPerStage.Array.data[3]'
+      value: 
+      objectReference: {fileID: 8900000, guid: 20e9b5217cdc5144aad5a524b5680052, type: 3}
     - target: {fileID: 4863311210618170032, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: m_LocalPosition.x
       value: -3.95
@@ -3509,14 +3537,6 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4863311210618170032, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
-      propertyPath: sceneToLoad
-      value: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final
-      objectReference: {fileID: 0}
-    - target: {fileID: 663507460319549340, guid: 9cfd2ce068fa775418fab507548e1895, type: 3}
-      propertyPath: saveReturnPoint
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
