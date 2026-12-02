@@ -21,7 +21,7 @@ EditorBuildSettings:
     path: Assets/Ming/Scenes/Street Basketball/StreetBasketball.unity
     guid: efc086b64d3c32948a2860b171db781e
   - enabled: 0
-    path: Assets/Alex/Scenes/Mountain.unity
+    path: Assets/Alex/Scenes/FINALSCENESETUP/Mountain.unity
     guid: eaff4ef2f43adb74eafc2102b8a13fdd
   - enabled: 0
     path: Assets/Alex/Scenes/Portal/Alex_scene1.unity
