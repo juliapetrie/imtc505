@@ -27,6 +27,7 @@ Audio
 - Sound effect by [Koi Roylers](https://pixabay.com/users/koiroylers-44305058/) from [Pixabay](https://pixabay.com/sound-effects/)
 - Sound effect by [Yodguard](https://pixabay.com/users/yodguard-12455005/) from [Pixabay](https://pixabay.com/)
 - Basketball sound effect [https://pixabay.com/sound-effects/film-special-effects-basketball-90869/] from [Pixabay](https://pixabay.com/)
+- Other than the listed sounds above, all other audio has been composed in Logic Pro. 
 
 Assets sourced from [Poly Pizza](https://poly.pizza/):
 - [Model 1](https://poly.pizza/m/cspkBmqAq8g)
