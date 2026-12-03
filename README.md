@@ -33,6 +33,10 @@ Assets sourced from [Poly Pizza](https://poly.pizza/):
 - [Model 3](https://poly.pizza/m/7Ma5B10CZLA)
 - [Model 4](https://poly.pizza/m/85FpUr2fHkH)
 - [Model 5](https://poly.pizza/m/i3LLacyQP4)
+
+
+NPC Characters and Animations
+- NPC character models and animations sourced from [Adobe Mixamo](https://www.mixamo.com/#/?page=1&type=Character).
 - [Model 6](https://poly.pizza/m/5Zq4tgSECXz)
 - [Model 7](https://poly.pizza/m/8juwvUlyrC)
 
