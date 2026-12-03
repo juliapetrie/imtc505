@@ -164,7 +164,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cfab6f962be5dd4bb3adc7e3bf47adc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NPCPortalLink
-  npc: {fileID: 1927600014}
+  npc: {fileID: 1235517335}
   portalReveal: {fileID: 520204875}
   delaySeconds: 1.5
   skipIfMemoryCompleted: 1
@@ -1046,7 +1046,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4991518867763374808, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 16.36
+      value: -10.61
       objectReference: {fileID: 0}
     - target: {fileID: 4991518867763374808, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1054,7 +1054,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4991518867763374808, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -0.78
+      value: 29.3
       objectReference: {fileID: 0}
     - target: {fileID: 4991518867763374808, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
       propertyPath: m_LocalRotation.w
@@ -1715,7 +1715,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cfab6f962be5dd4bb3adc7e3bf47adc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NPCPortalLink
-  npc: {fileID: 1235517335}
+  npc: {fileID: 1927600014}
   portalReveal: {fileID: 1877928572}
   delaySeconds: 1.5
   skipIfMemoryCompleted: 1
@@ -4865,7 +4865,7 @@ PrefabInstance:
       objectReference: {fileID: 705507994}
     - target: {fileID: 4853536645736949384, guid: aa111d30a8d4fdd41ae5782a80722d65, type: 3}
       propertyPath: debugStage
-      value: 1
+      value: -1
       objectReference: {fileID: 0}
     - target: {fileID: 4853536645736949384, guid: aa111d30a8d4fdd41ae5782a80722d65, type: 3}
       propertyPath: sweepHeightOffset
