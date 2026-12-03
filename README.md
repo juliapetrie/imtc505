@@ -26,3 +26,14 @@ Audio
 - [Party Crowd Chatter](https://www.lotsofsounds.com/sounds/party-crowd-chatter-fs-207994) from Lots of Sounds
 - Sound effect by [Koi Roylers](https://pixabay.com/users/koiroylers-44305058/) from [Pixabay](https://pixabay.com/sound-effects/)
 - Sound effect by [Yodguard](https://pixabay.com/users/yodguard-12455005/) from [Pixabay](https://pixabay.com/)
+
+Assets sourced from [Poly Pizza](https://poly.pizza/):
+- [Model 1](https://poly.pizza/m/cspkBmqAq8g)
+- [Model 2](https://poly.pizza/m/xbGN3wvccv)
+- [Model 3](https://poly.pizza/m/7Ma5B10CZLA)
+- [Model 4](https://poly.pizza/m/85FpUr2fHkH)
+- [Model 5](https://poly.pizza/m/i3LLacyQP4)
+- [Model 6](https://poly.pizza/m/5Zq4tgSECXz)
+- [Model 7](https://poly.pizza/m/8juwvUlyrC)
+
+
