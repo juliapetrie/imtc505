@@ -1045,6 +1045,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Help HUD
       objectReference: {fileID: 0}
+    - target: {fileID: 6138994388003991880, guid: 62e9c209b94917542a3ce3fdc071612e, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6138994388003991881, guid: 62e9c209b94917542a3ce3fdc071612e, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -1125,6 +1129,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6138994388003991882, guid: 62e9c209b94917542a3ce3fdc071612e, type: 3}
+      propertyPath: m_Camera
+      value: 
+      objectReference: {fileID: 559382083}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1138,6 +1146,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 6723004002000, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1629380692448317725, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
       propertyPath: m_LocalPosition.y
       value: 0
@@ -1215,6 +1227,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
+--- !u!20 &559382083 stripped
+Camera:
+  m_CorrespondingSourceObject: {fileID: 3334390930620294121, guid: e189617b91669fe4f9227b1676d4c48c, type: 3}
+  m_PrefabInstance: {fileID: 559382082}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &588726839
 PrefabInstance:
   m_ObjectHideFlags: 0

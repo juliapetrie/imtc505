@@ -239,6 +239,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6138994388003991882, guid: 62e9c209b94917542a3ce3fdc071612e, type: 3}
+      propertyPath: m_Camera
+      value: 
+      objectReference: {fileID: 5561469573864849054}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -576,6 +580,11 @@ PrefabInstance:
 --- !u!4 &5561469573864849053 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7347195922587670143, guid: baa549aeafaf4944492de5904c0ff0e3, type: 3}
+  m_PrefabInstance: {fileID: 5561469573864849052}
+  m_PrefabAsset: {fileID: 0}
+--- !u!20 &5561469573864849054 stripped
+Camera:
+  m_CorrespondingSourceObject: {fileID: 6014019494058681042, guid: baa549aeafaf4944492de5904c0ff0e3, type: 3}
   m_PrefabInstance: {fileID: 5561469573864849052}
   m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807

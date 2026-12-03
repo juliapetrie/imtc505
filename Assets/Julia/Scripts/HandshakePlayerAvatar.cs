@@ -227,7 +227,12 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         foreach (var visual in xrOrigin.GetComponentsInChildren<CurveVisualController>(true))
             visual.enabled = false;
         foreach (var line in xrOrigin.GetComponentsInChildren<LineRenderer>(true))
+        {
+            // Keep the teleport arc: its line visual was left enabled above.
+            var lineVisual = line.GetComponent<XRInteractorLineVisual>();
+            if (lineVisual && lineVisual.enabled) continue;
             line.forceRenderingOff = true;
+        }
     }
 
     void ShowFallbackHands()
