@@ -40,6 +40,9 @@ public class FinalBoardReveal : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetOnPlay() { s_shown = false; }
 
+    // Called by the restart button so the board can appear again on the next playthrough.
+    public static void ResetState() { s_shown = false; }
+
     IEnumerator Start()
     {
         if (board == null) yield break;

@@ -14194,6 +14194,7 @@ GameObject:
   - component: {fileID: 3887399177757834567}
   - component: {fileID: 3887399177757834569}
   - component: {fileID: 3887399177757834568}
+  - component: {fileID: 3887399177757834570}
   m_Layer: 0
   m_Name: basketball
   m_TagString: Untagged
@@ -14539,6 +14540,19 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &3887399177757834570
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3887399177757834563}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 746cd226783864cce8c8b6348ec4edbe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRClickToBounce
+  bounceForce: 5
 --- !u!23 &3890817016379050729
 MeshRenderer:
   m_ObjectHideFlags: 0

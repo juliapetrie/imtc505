@@ -179,7 +179,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         foreach (var animator in body.GetComponentsInChildren<Animator>())
             animator.enabled = false;
 
-        headOffset = body.transform.InverseTransformPoint(head.position) * bodyScale;
+        headOffset = body.transform.InverseTransformPoint(head.position) * body.transform.lossyScale.x;
         bodyForward = Vector3.ProjectOnPlane(headset.forward, Vector3.up).normalized;
         if (bodyForward.sqrMagnitude < 0.1f) bodyForward = Vector3.forward;
         showAvatar = HideHead(out soleOffset);
@@ -308,7 +308,7 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
                     WeightIfHand(weight.boneIndex2, weight.weight2) +
                     WeightIfHand(weight.boneIndex3, weight.weight3) >= 0.65f;
                 if (!excludedVertices[index])
-                    lowestVertex = Mathf.Min(lowestVertex, meshToBody.MultiplyPoint3x4(vertices[index]).y * bodyScale);
+                    lowestVertex = Mathf.Min(lowestVertex, meshToBody.MultiplyPoint3x4(vertices[index]).y * body.transform.lossyScale.x);
 
                 float WeightIfExcluded(int boneIndex, float value) =>
                     excludedBones.Contains(boneIndex) ? value : 0f;
@@ -420,7 +420,8 @@ public sealed class HandshakePlayerAvatar : MonoBehaviour
         }
 
         Quaternion rotation = Quaternion.LookRotation(bodyForward, Vector3.up);
-        Vector3 headPosition = headset.position - bodyForward * torsoBackOffset - Vector3.up * eyeAboveHeadBone;
+        float originScale = body.transform.lossyScale.x / bodyScale; // 1 unless the XR Origin is scaled
+        Vector3 headPosition = headset.position - bodyForward * (torsoBackOffset * originScale) - Vector3.up * (eyeAboveHeadBone * originScale);
         Vector3 bodyPosition = headPosition - rotation * headOffset;
         // Teleport moves the XR origin. Keep the model's standing pose on that floor.
         if (xrOrigin && xrOrigin.Origin) bodyPosition.y = xrOrigin.Origin.transform.position.y - soleOffset;

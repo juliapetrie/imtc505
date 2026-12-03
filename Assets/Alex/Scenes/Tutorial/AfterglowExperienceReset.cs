@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Afterglow.EndRoom
 {
     /// <summary>
-    /// Restarts the whole Afterglow experience by reloading the first scene.
+    /// Restarts the whole Afterglow experience: clears saved progress (GameState), then reloads the first scene.
     /// Hook ResetExperience() up to a UI Button's OnClick.
     /// </summary>
     public class AfterglowExperienceReset : MonoBehaviour
@@ -37,6 +37,10 @@ namespace Afterglow.EndRoom
             // Undo any global state the experience may have changed.
             Time.timeScale = 1f;
             AudioListener.pause = false;
+
+            // Forget all progress so the campus, portals, NPCs and final board start fresh.
+            GameState.Reset();
+            FinalBoardReveal.ResetState();
 
             if (destroyPersistentObjects)
                 DestroyPersistentObjects();
