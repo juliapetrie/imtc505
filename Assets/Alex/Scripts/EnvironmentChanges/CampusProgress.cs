@@ -97,6 +97,8 @@ public class CampusProgress : MonoBehaviour
 
     [Header("Things that appear at a stage")]
     public StageObject[] stageObjects;
+    [Tooltip("On arrival, the new stage's objects (and NPCs) appear immediately instead of when the wave reaches them. Fog, lamps and mist still blend in.")]
+    public bool stageObjectsInstant = true;
     public int RevealedStage { get; private set; } = -1;
     public event Action<int> OnStageRevealed;
 
@@ -249,7 +251,9 @@ public class CampusProgress : MonoBehaviour
 
         // Start on the look the player last saw.
         Apply(stages[from], stages[from], 0f, 0f);
-        SetStageObjects(from, revealStage: from == target);
+        // With instant reveal, objects and NPCs for the new stage show straight away.
+        bool instant = stageObjectsInstant && from != target;
+        SetStageObjects(instant ? target : from, revealStage: instant || from == target);
 
         // Testing with Debug Stage never changes the saved progress.
         bool save = debugStage < 0;
@@ -323,7 +327,8 @@ public class CampusProgress : MonoBehaviour
         RecalculateDistances();
 
         Apply(stages[from], stages[from], 0f, 0f);
-        SetStageObjects(from, revealStage: false);
+        if (stageObjectsInstant) SetStageObjects(to, revealStage: true);
+        else SetStageObjects(from, revealStage: false);
         StartCoroutine(Transition(from, to, 0f, false));
     }
 

@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Alex/Scenes/Tutorial/Tutorial Room.unity
+    guid: 62761fd8f4689dd46afc5e4758b9570a
+  - enabled: 1
     path: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final.unity
     guid: a2f350af080882b4eb26d0ceca5f6bdc
   - enabled: 1
@@ -18,8 +21,8 @@ EditorBuildSettings:
     path: Assets/Alex/Scenes/FINALSCENESETUP/Mountain.unity
     guid: eaff4ef2f43adb74eafc2102b8a13fdd
   - enabled: 1
-    path: Assets/Alex/Scenes/Tutorial/EndRoom.unity
-    guid: 1281ffafb203c2548a5a0d7e3937c54d
+    path: Assets/Alex/Scenes/Tutorial/EndRoom_RESET.unity
+    guid: d80959411c569064eb263f83b9076c19
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
