@@ -5,45 +5,21 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
-  - enabled: 0
-    path: Assets/Julia/Scenes/Title.unity
-    guid: 018424c0d22b2a441995151cb473194b
-  - enabled: 0
-    path: Assets/Julia/Scenes/Tutorial.unity
-    guid: 2b50b6942cb846efa6e23cf86625fc61
-  - enabled: 0
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 0
-    path: Assets/Ming/Scenes/Lab2/Courtyard-Lab2.unity
-    guid: 2baea33465273f54e9c4bcb13b6f8a7b
-  - enabled: 0
-    path: Assets/Ming/Scenes/Street Basketball/StreetBasketball.unity
-    guid: efc086b64d3c32948a2860b171db781e
-  - enabled: 0
-    path: Assets/Alex/Scenes/FINALSCENESETUP/Mountain.unity
-    guid: eaff4ef2f43adb74eafc2102b8a13fdd
-  - enabled: 0
-    path: Assets/Alex/Scenes/Portal/Alex_scene1.unity
-    guid: b273e97fcca500a408390a72b320ab0f
-  - enabled: 0
-    path: Assets/Alex/Scenes/Portal/Alex_scene2.unity
-    guid: 883f1995ceb798b429b4a79fd045908d
-  - enabled: 1
-    path: Assets/Alex/Scenes/Alex_Courtyard.unity
-    guid: 7b3617ac46d485c48a0b1ddc6505bab8
   - enabled: 1
     path: Assets/Alex/Scenes/FINALSCENESETUP/Courtyard_Final.unity
     guid: a2f350af080882b4eb26d0ceca5f6bdc
   - enabled: 1
-    path: Assets/Alex/Scenes/FINALSCENESETUP/Basketball_FINAL.unity
-    guid: 3f50e4a748436a849a1d9f434fe1815f
-  - enabled: 0
-    path: Assets/Alex/Scenes/FINALSCENESETUP/LivingRoom_FINAL.unity
-    guid: 8d85ae3e059860a46ab353fa061c1982
+    path: Assets/Alex/Scenes/FINALSCENESETUP/LivingRoom.unity
+    guid: d6c7908ae776a7a478752b75e025feba
   - enabled: 1
-    path: Assets/Alex/Scenes/Marshmallow/Alex_Marshmallow.unity
-    guid: be48b27947ce9134585743a54cd52b78
+    path: Assets/Alex/Scenes/FINALSCENESETUP/StreetBasketball.unity
+    guid: f473b6f32aa70bd47afb6b7e08bf38e2
+  - enabled: 1
+    path: Assets/Alex/Scenes/FINALSCENESETUP/Mountain.unity
+    guid: eaff4ef2f43adb74eafc2102b8a13fdd
+  - enabled: 1
+    path: Assets/Alex/Scenes/Tutorial/EndRoom.unity
+    guid: 1281ffafb203c2548a5a0d7e3937c54d
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

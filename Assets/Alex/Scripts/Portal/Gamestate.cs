@@ -14,9 +14,10 @@ public static class GameState
 
     static readonly HashSet<string> completedMemories = new HashSet<string>();
 
-    /// <summary>0, 1, 2 or 3. The main progress marker.</summary>
+    /// <summary>True once the player has finished the final (fourth) handshake.</summary>
     public static bool FinalHandshakeCompleted { get; set; }
 
+    /// <summary>0, 1, 2 or 3. The main progress marker.</summary>
     public static int MemoriesCompleted => completedMemories.Count;
 
     /// <summary>0 to 1, handy for lerping values (fog, colours, particle counts).</summary>
@@ -85,6 +86,17 @@ public static class GameState
         position = default;
         rotation = Quaternion.identity;
         return false;
+    }
+
+    // With "Reload Domain" off in Enter Play Mode Options, statics survive pressing Play again.
+    // This clears everything once each time Play starts. It does not run on scene loads, so progress
+    // still carries from the campus to the memories and back.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetOnPlay()
+    {
+        Reset();
+        OnMemoryCompleted = null;   // drop listeners left over from the last run
+        TotalMemories = 3;
     }
 
     // Call from a restart button so a new playthrough starts fresh.
