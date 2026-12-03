@@ -33,6 +33,15 @@ Assets sourced from [Poly Pizza](https://poly.pizza/):
 - [Model 3](https://poly.pizza/m/7Ma5B10CZLA)
 - [Model 4](https://poly.pizza/m/85FpUr2fHkH)
 - [Model 5](https://poly.pizza/m/i3LLacyQP4)
+- "Fall Tree" by Danni Bittman is licensed under CC-BY 3.0
+- "Tree" by Jarlan Perez is licensed under CC-BY 3.0
+- "Tree" by Poly by Google is licensed under CC-BY 3.0
+- "Open Backpack" by Emmett "TawpShelf" Baber is licensed under CC-BY 3.0
+- "Flowers" by Quaternius is licensed under CC0 1.0
+- "Wooden Picnic table" by Colin Hopkins is licensed under CC-BY 3.0
+- "Table 2" by CircuitZ is licensed under CC0 1.0
+- "Bench" by Kay Lousberg is licensed under CC0 1.0
+- "Pine" by Quaternius is licensed under CC0 1.0
 
 
 NPC Characters and Animations
