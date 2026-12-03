@@ -23,6 +23,6 @@ Open Help	Press B on the right controller.
 **Sources**
 
 Audio
-- [Party Crowd Chatter](https://www.lotsofsounds.com/sounds/party-crowd-chatter-fs-207994) — Lots of Sounds
+- [Party Crowd Chatter](https://www.lotsofsounds.com/sounds/party-crowd-chatter-fs-207994) from Lots of Sounds
 - Sound effect by [Koi Roylers](https://pixabay.com/users/koiroylers-44305058/) from [Pixabay](https://pixabay.com/sound-effects/)
 - Sound effect by [Yodguard](https://pixabay.com/users/yodguard-12455005/) from [Pixabay](https://pixabay.com/)
