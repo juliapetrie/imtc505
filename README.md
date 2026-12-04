@@ -1,6 +1,9 @@
 **Afterglow**
 Afterglow is a VR experience built for IMTC 505 at UBC Okanagan. In a foggy campus courtyard, a character reaches out to shake your hand. Taking their hand opens a portal into a memory. You roast a marshmallow by a mountain campfire, mix tracks at a house party, and shoot hoops on a basketball court. Each time you return, the fog lifts a little, and more colour returns to campus.
 
+**In Game Video Link**
+Afterglow[https://youtu.be/kAKOyOpRvfw]
+
 **Main Branch**
 Fix/campus-console-errors-alex acts as the main branch.	
 
